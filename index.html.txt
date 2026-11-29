@@ -1,0 +1,3098 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Taller de Velas · Asistente</title>
+  <meta name="description" content="Asistente de voz 3D para recetas, pedidos y costeo de un taller de velas. Cerebro en Google Apps Script, datos en Google Sheets.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕯️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+:root {
+  --fondo: #efe4d6;
+  --marco: #17171d;
+  --marco-2: #23232b;
+  --tarjeta: #ffffff;
+  --tinta: #1c2433;
+  --tinta-2: #5b6474;
+  --tinta-3: #8a93a3;
+  --linea: #e3e7ef;
+  --burbuja-asist: #e9edf7;
+  --burbuja-user: #1f3a5f;
+  --acento: #1f3a5f;
+  --vela: #ff8a3d;
+  --vela-suave: #fff1e6;
+  --ok: #16a34a;
+  --peligro: #e5484d;
+  --aviso: #b45309;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+  --radio: 18px;
+  --sombra: 0 20px 50px rgba(20, 20, 30, .28);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: 'Nunito', system-ui, -apple-system, Segoe UI, sans-serif;
+  background: var(--fondo);
+  color: var(--tinta);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; cursor: pointer; }
+input, select, textarea { font: inherit; color: inherit; }
+
+/* ---------- escena ---------- */
+#escena { position: fixed; inset: 0; }
+#escena canvas { display: block; width: 100%; height: 100%; }
+.cargando {
+  position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px;
+  background: var(--fondo); z-index: 50; font-weight: 800; color: #6b4a2f; transition: opacity .6s;
+}
+.cargando.oculto { opacity: 0; pointer-events: none; }
+.llama-carga { width: 26px; height: 40px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 50% 70%, #fff6cf, #ffb347 55%, #ff7a2f); animation: llama 0.5s infinite alternate; }
+@keyframes llama { to { transform: scale(1.08, 1.18) rotate(3deg); } }
+
+.aviso-demo {
+  position: fixed; left: 16px; top: 16px; z-index: 5; max-width: min(460px, calc(100vw - 32px));
+  background: rgba(255, 255, 255, .9); backdrop-filter: blur(8px); border-radius: 12px; padding: 8px 12px;
+  font-size: 13px; font-weight: 700; color: #6b4a2f; box-shadow: 0 6px 20px rgba(0,0,0,.08);
+}
+.aviso-demo button { border: 0; background: none; color: var(--acento); text-decoration: underline; font-weight: 800; padding: 0 2px; }
+
+/* ---------- panel de llamada ---------- */
+.llamada {
+  position: fixed; right: 24px; top: 24px; bottom: 24px; width: 440px; z-index: 10;
+  background: var(--marco); border-radius: 26px; padding: 12px; box-shadow: var(--sombra);
+  display: flex; flex-direction: column; gap: 10px; color: #fff;
+}
+.llamada-cab { display: flex; align-items: center; gap: 10px; padding: 6px 8px 4px; }
+.punto { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.18); flex: none; }
+.llamada.colgada .punto { background: #8a8f99; box-shadow: none; }
+.llamada-info { flex: 1; min-width: 0; line-height: 1.25; }
+.llamada-info strong { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.llamada-info small { color: #b7bcc7; font-size: 12.5px; }
+.enlace { border: 0; background: none; color: #8ec5ff; padding: 0 0 0 4px; font-size: 12.5px; font-weight: 700; }
+.btn-colgar { border: 0; background: var(--peligro); color: #fff; font-weight: 800; padding: 9px 16px; border-radius: 999px; flex: none; }
+.llamada.colgada .btn-colgar { background: var(--ok); }
+
+.tarjeta-chat { flex: 1; min-height: 0; background: var(--tarjeta); color: var(--tinta); border-radius: var(--radio); display: flex; flex-direction: column; overflow: hidden; }
+.chat-cab { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 12px; border-bottom: 1px solid var(--linea); }
+.chat-cab h1 { margin: 0; font-size: 19px; font-weight: 900; color: #1f3a5f; }
+.icono { border: 0; background: none; color: var(--tinta); padding: 4px; border-radius: 8px; display: grid; }
+.icono:hover { background: #f1f3f8; }
+
+.mensajes { flex: 1; overflow-y: auto; padding: 14px 14px 6px; display: flex; flex-direction: column; gap: 8px; scroll-behavior: smooth; }
+.msg { max-width: 88%; padding: 10px 13px; border-radius: 14px; font-size: 14.5px; line-height: 1.4; word-wrap: break-word; animation: entra .25s ease-out; }
+@keyframes entra { from { opacity: 0; transform: translateY(6px); } }
+.msg.asist { background: var(--burbuja-asist); align-self: flex-start; border-bottom-left-radius: 4px; }
+.msg.user { background: var(--burbuja-user); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+.msg.error { background: #fdecec; color: #8a1c1c; }
+.msg .meta { display: block; font-size: 11.5px; color: var(--tinta-3); margin-top: 4px; }
+.msg.user .meta { color: #b9c7da; }
+.escribiendo { display: inline-flex; gap: 4px; }
+.escribiendo i { width: 7px; height: 7px; border-radius: 50%; background: #9aa3b5; animation: rebote 1s infinite; }
+.escribiendo i:nth-child(2) { animation-delay: .15s; } .escribiendo i:nth-child(3) { animation-delay: .3s; }
+@keyframes rebote { 50% { transform: translateY(-4px); opacity: .5; } }
+
+/* tarjetas dentro del chat */
+.ficha { background: #fff; border: 1px solid var(--linea); border-radius: 14px; padding: 12px; margin-top: 8px; color: var(--tinta); font-size: 13.5px; }
+.ficha h4 { margin: 0 0 8px; font-size: 13px; font-weight: 900; color: #6b4a2f; text-transform: uppercase; letter-spacing: .04em; }
+.ficha table { width: 100%; border-collapse: collapse; }
+.ficha td, .ficha th { padding: 5px 4px; border-bottom: 1px solid #f0f2f6; text-align: left; vertical-align: top; }
+.ficha th { font-size: 11.5px; color: var(--tinta-3); font-weight: 800; text-transform: uppercase; }
+.ficha td.num, .ficha th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ficha .falta { color: var(--peligro); font-weight: 800; }
+.ficha ul { margin: 0; padding-left: 18px; }
+.ficha li { margin: 3px 0; }
+.ficha .notas { margin-top: 8px; font-size: 12.5px; color: var(--aviso); }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.kpi { background: #f7f8fb; border-radius: 10px; padding: 8px 10px; }
+.kpi span { display: block; font-size: 11.5px; color: var(--tinta-2); font-weight: 700; }
+.kpi b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.kpi.bueno b { color: var(--ok); } .kpi.malo b { color: var(--peligro); }
+
+/* barra de reparto (bolsillos) */
+.reparto { margin-top: 4px; }
+.barra { display: flex; gap: 2px; height: 18px; border-radius: 6px; overflow: hidden; background: #f1f3f8; }
+.barra > div { min-width: 2px; transition: filter .15s; }
+.barra > div:hover { filter: brightness(1.1) saturate(1.1); }
+.leyenda { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 3px; }
+.leyenda li { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; }
+.leyenda li > i { width: 12px; height: 12px; border-radius: 3px; }
+.leyenda .v { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.leyenda .p { color: var(--tinta-3); font-size: 12px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.leyenda li.sep { border-top: 1px dashed var(--linea); margin-top: 3px; padding-top: 4px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--linea); }
+.chip { border: 1px solid #d5dbe6; background: #fff; color: var(--tinta); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; transition: background .15s; }
+.chip:hover { background: var(--vela-suave); border-color: #f3c7a3; }
+
+.entrada { display: flex; gap: 10px; align-items: center; background: var(--tarjeta); border-radius: var(--radio); padding: 10px 10px 10px 12px; }
+.campo { flex: 1; display: flex; align-items: center; background: #f4f6fa; border: 1px solid #dde2eb; border-radius: 12px; padding-right: 4px; min-width: 0; }
+.campo input { flex: 1; border: 0; background: none; padding: 12px; outline: none; font-size: 15px; min-width: 0; }
+.campo:focus-within { border-color: #9db4d3; box-shadow: 0 0 0 3px rgba(31,58,95,.08); }
+.enviar { border: 0; background: none; color: var(--acento); font-size: 20px; padding: 6px 10px; }
+.mic { width: 62px; height: 62px; border-radius: 50%; border: 0; background: var(--acento); color: #fff; display: grid; place-items: center; flex: none; box-shadow: 0 8px 18px rgba(31,58,95,.35); transition: transform .15s, background .2s; }
+.mic:hover { transform: scale(1.04); }
+.mic.escuchando { background: var(--peligro); animation: pulso 1.2s infinite; }
+@keyframes pulso { 0% { box-shadow: 0 0 0 0 rgba(229,72,77,.5); } 100% { box-shadow: 0 0 0 18px rgba(229,72,77,0); } }
+.opciones { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 8px 4px; font-size: 13px; color: #c9ced8; }
+.opciones label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.opciones input { accent-color: #5b8def; }
+
+/* ---------- tablero ---------- */
+.tablero-fondo { position: fixed; inset: 0; z-index: 30; background: rgba(30, 20, 12, .35); backdrop-filter: blur(3px); display: grid; place-items: center; padding: 24px; }
+.tablero-fondo[hidden] { display: none; }
+.tablero { width: min(1100px, 100%); height: min(780px, 100%); background: #fbfaf8; border-radius: 22px; box-shadow: var(--sombra); display: flex; flex-direction: column; overflow: hidden; animation: entra .25s ease-out; }
+.tablero-cab { display: flex; align-items: center; gap: 16px; padding: 14px 18px; background: var(--marco); color: #fff; flex-wrap: wrap; }
+.tablero-cab h2 { margin: 0; font-size: 18px; font-weight: 900; }
+.pestanas { display: flex; gap: 4px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.pestanas button { border: 0; background: transparent; color: #c6cad3; padding: 8px 12px; border-radius: 10px; font-weight: 800; white-space: nowrap; }
+.pestanas button.activa { background: #fff; color: var(--tinta); }
+.cerrar { border: 0; background: #34343e; color: #fff; width: 34px; height: 34px; border-radius: 50%; }
+.tablero-cuerpo { flex: 1; overflow-y: auto; padding: 20px; }
+.tablero-cuerpo h3 { margin: 0 0 12px; font-size: 17px; font-weight: 900; }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.caja { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 16px; }
+.caja h4 { margin: 0 0 4px; font-size: 16px; font-weight: 900; }
+.caja .sub { color: var(--tinta-2); font-size: 13px; margin-bottom: 10px; }
+.fila-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.btn { border: 1px solid #d5dbe6; background: #fff; padding: 8px 14px; border-radius: 10px; font-weight: 800; font-size: 13.5px; color: var(--tinta); }
+.btn.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
+.btn.peligro { color: var(--peligro); border-color: #f3c2c4; }
+.btn:hover { filter: brightness(.97); }
+.tabla { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; border: 1px solid var(--linea); font-size: 14px; }
+.tabla th, .tabla td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #f0f2f6; }
+.tabla th { background: #f7f8fb; font-size: 12px; text-transform: uppercase; color: var(--tinta-2); font-weight: 900; }
+.tabla td.num, .tabla th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tabla-scroll { overflow-x: auto; }
+.form { display: grid; gap: 10px; }
+.form .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form .tres { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; align-items: end; }
+.form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 800; color: var(--tinta-2); }
+.form input, .form select { border: 1px solid #d5dbe6; border-radius: 10px; padding: 9px 10px; background: #fff; font-size: 14px; width: 100%; }
+.form input:focus, .form select:focus { outline: 2px solid #9db4d3; outline-offset: 0; }
+.quitar { border: 0; background: #fdecec; color: var(--peligro); width: 34px; height: 38px; border-radius: 10px; font-weight: 900; }
+.estado { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #eef1f6; }
+.estado.pendiente { background: #fff4e5; color: #9a5b00; }
+.estado.en.produccion, .estado.en-produccion { background: #e8f1ff; color: #1f57b8; }
+.estado.listo { background: #e9f9ef; color: #137a3a; }
+.estado.entregado, .estado.pagado { background: #eef0f3; color: #4b5563; }
+.estado.cancelado { background: #fdecec; color: #8a1c1c; }
+.vacio { text-align: center; color: var(--tinta-2); padding: 40px 10px; }
+.suma-ok { color: var(--ok); font-weight: 800; } .suma-mal { color: var(--peligro); font-weight: 800; }
+.ayuda-txt { font-size: 13px; color: var(--tinta-2); line-height: 1.5; }
+.ayuda-txt code { background: #f1f3f8; padding: 1px 5px; border-radius: 5px; }
+
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #1c2433; color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 700; z-index: 60; box-shadow: var(--sombra); }
+
+/* ---------- móvil ---------- */
+@media (max-width: 820px) {
+  #escena { height: 38vh; bottom: auto; }
+  .llamada { left: 0; right: 0; top: 34vh; bottom: 0; width: auto; border-radius: 24px 24px 0 0; padding: 10px 10px max(10px, env(safe-area-inset-bottom)); }
+  .aviso-demo { top: 8px; left: 8px; font-size: 12px; }
+  .tablero-fondo { padding: 0; }
+  .tablero { height: 100%; border-radius: 0; }
+  .tablero-cab { padding: 10px 12px; gap: 8px; }
+  .pestanas { order: 3; flex-basis: 100%; }
+  .tablero-cuerpo { padding: 14px; }
+  .form .dos { grid-template-columns: 1fr; }
+  .form .tres { grid-template-columns: 1fr 1fr; }
+  .msg { max-width: 94%; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .chip { white-space: nowrap; }
+  .mic { width: 56px; height: 56px; }
+}
+
+</style>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <!-- ======= ESCENA 3D ======= -->
+  <div id="escena" aria-hidden="true"></div>
+  <div id="cargando" class="cargando"><div class="llama-carga"></div><span>Encendiendo el taller…</span></div>
+  <div id="modoDemo" class="aviso-demo" hidden>
+    Modo demo · los datos se guardan sólo en este navegador. <button type="button" data-abrir-ajustes>Conectar Google Sheets</button>
+  </div>
+
+  <!-- ======= PANEL DE LLAMADA ======= -->
+  <aside class="llamada" id="llamada" aria-label="Asistente de voz">
+    <header class="llamada-cab">
+      <span class="punto" id="puntoEstado" aria-hidden="true"></span>
+      <div class="llamada-info">
+        <strong><span aria-hidden="true">🕯️</span> <span id="nombreAsistente">Luz</span> · Taller de Velas</strong>
+        <small><span id="estadoLlamada">En llamada</span> · <span id="cronometro">00:00</span>
+          <button type="button" class="enlace" id="btnTablero">Abrir tablero ↗</button></small>
+      </div>
+      <button type="button" class="btn-colgar" id="btnColgar">Colgar</button>
+    </header>
+
+    <section class="tarjeta-chat">
+      <div class="chat-cab">
+        <h1>Asistente de voz</h1>
+        <button type="button" class="icono" data-abrir-ajustes title="Ajustes y conexión" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+      <div class="mensajes" id="mensajes" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+    </section>
+
+    <form class="entrada" id="formChat" autocomplete="off">
+      <div class="campo">
+        <input id="texto" type="text" placeholder="Escribe o toca el micrófono…" aria-label="Mensaje">
+        <button type="submit" class="enviar" aria-label="Enviar">➤</button>
+      </div>
+      <button type="button" class="mic" id="btnMic" aria-label="Hablar">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M12 14.5a3.5 3.5 0 0 0 3.5-3.5V5.5a3.5 3.5 0 1 0-7 0V11a3.5 3.5 0 0 0 3.5 3.5z"/><path d="M18 11a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V19H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-2.1A6 6 0 0 0 18 11z"/></svg>
+      </button>
+    </form>
+    <div class="opciones">
+      <label><input type="checkbox" id="optVoz" checked> Responder en voz alta</label>
+      <label><input type="checkbox" id="optConversa"> Conversación continua</label>
+    </div>
+  </aside>
+
+  <!-- ======= TABLERO (se abre desde la tablet 3D) ======= -->
+  <div class="tablero-fondo" id="tablero" hidden>
+    <div class="tablero" role="dialog" aria-modal="true" aria-labelledby="tituloTablero">
+      <header class="tablero-cab">
+        <h2 id="tituloTablero"><span aria-hidden="true">📦</span> Bodega y costeo</h2>
+        <nav class="pestanas" id="pestanas" role="tablist">
+          <button role="tab" data-tab="resumen" class="activa">Resumen</button>
+          <button role="tab" data-tab="productos">Productos</button>
+          <button role="tab" data-tab="materias">Materias primas</button>
+          <button role="tab" data-tab="pedidos">Pedidos</button>
+          <button role="tab" data-tab="costeo">Costeo</button>
+          <button role="tab" data-tab="ajustes">Ajustes</button>
+        </nav>
+        <button type="button" class="cerrar" id="cerrarTablero" aria-label="Cerrar">✕</button>
+      </header>
+      <div class="tablero-cuerpo" id="cuerpoTablero"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <!-- Cerebro de demostración (sólo se usa si no hay URL de Apps Script) -->
+  <script>
+/* Simula Google Sheets dentro del navegador (localStorage) para el MODO DEMO.
+   Así la página funciona aunque todavía no hayas conectado Apps Script.
+   El archivo demo/Code.js es una copia exacta de apps-script/Code.gs. */
+(function () {
+  var CLAVE = 'velas-demo-hojas-v1';
+  var hojas = {};
+  try { hojas = JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch (e) { hojas = {}; }
+  function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(hojas)); } catch (e) {} }
+
+  function Hoja(nombre) { this.nombre = nombre; if (!hojas[nombre]) hojas[nombre] = []; }
+  Hoja.prototype.filas = function () { return hojas[this.nombre]; };
+  Hoja.prototype.getDataRange = function () {
+    var f = this.filas();
+    var ancho = Math.max.apply(null, [1].concat(f.map(function (x) { return x.length; })));
+    return { getValues: function () { return f.map(function (x) { var c = x.slice(); while (c.length < ancho) c.push(''); return c; }); } };
+  };
+  Hoja.prototype.getRange = function (r, c, nr, nc) {
+    var f = this.filas(); nr = nr || 1; nc = nc || 1;
+    var rango = {
+      setValues: function (v) { for (var i = 0; i < nr; i++) { f[r - 1 + i] = f[r - 1 + i] || []; for (var j = 0; j < nc; j++) f[r - 1 + i][c - 1 + j] = v[i][j]; } guardar(); return rango; },
+      setValue: function (v) { f[r - 1] = f[r - 1] || []; f[r - 1][c - 1] = v; guardar(); return rango; },
+      getValues: function () { var out = []; for (var i = 0; i < nr; i++) { var x = f[r - 1 + i] || [], row = []; for (var j = 0; j < nc; j++) row.push(x[c - 1 + j] === undefined ? '' : x[c - 1 + j]); out.push(row); } return out; },
+      setFontWeight: function () { return rango; }, setBackground: function () { return rango; }, setFontColor: function () { return rango; }
+    };
+    return rango;
+  };
+  Hoja.prototype.appendRow = function (fila) { this.filas().push(fila.slice()); guardar(); };
+  Hoja.prototype.deleteRow = function (n) { this.filas().splice(n - 1, 1); guardar(); };
+  Hoja.prototype.setFrozenRows = function () {};
+  Hoja.prototype.getLastRow = function () { return this.filas().length; };
+
+  var libro = {
+    getSheetByName: function (n) { return hojas[n] ? new Hoja(n) : null; },
+    insertSheet: function (n) { hojas[n] = []; guardar(); return new Hoja(n); },
+    getSheets: function () { return Object.keys(hojas).map(function (n) { return new Hoja(n); }); },
+    deleteSheet: function () {}
+  };
+
+  window.SpreadsheetApp = { getActiveSpreadsheet: function () { return libro; } };
+  window.LockService = { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } };
+  window.ContentService = { createTextOutput: function (s) { return { s: s, setMimeType: function () { return this; } }; }, MimeType: { JSON: 'json' } };
+  window.demoVelas = {
+    vacia: function () { return !hojas.Productos; },
+    reiniciar: function () { hojas = {}; guardar(); }
+  };
+})();
+
+</script>
+  <script>
+/**
+ * ============================================================
+ *  ASISTENTE DE VELAS — CEREBRO (Google Apps Script)
+ * ============================================================
+ *  Base de datos : la Hoja de Cálculo donde está pegado este script
+ *  Cerebro       : este archivo (interpreta lo que dices y calcula)
+ *  Visualización : la página de GitHub Pages (carpeta /docs)
+ *
+ *  Pasos rápidos:
+ *   1. Ejecuta la función  configurarHojas()  (una sola vez).
+ *   2. (Opcional) Ejecuta  cargarEjemplo()  para tener datos de prueba.
+ *   3. Implementar > Nueva implementación > Aplicación web
+ *        Ejecutar como: Yo   ·   Quién tiene acceso: Cualquier usuario
+ *   4. Copia la URL que termina en /exec y pégala en la página (⚙️).
+ * ============================================================
+ */
+
+var VERSION = '1.0.0';
+
+var ESQUEMA = {
+  MateriasPrimas: ['Nombre', 'Unidad', 'CostoUnitario', 'Stock', 'Notas', 'Actualizado'],
+  Productos: ['Nombre', 'PrecioVenta', 'Descripcion', 'Actualizado', 'ManoObra'],
+  Recetas: ['Producto', 'MateriaPrima', 'Cantidad', 'Unidad'],
+  Pedidos: ['PedidoID', 'Fecha', 'Cliente', 'Producto', 'Cantidad', 'PrecioUnitario', 'Venta',
+            'CostoMP', 'GastoFijo', 'MargenBruto', 'Ganancia', 'Estado', 'ManoObra'],
+  Bolsillos: ['Bolsillo', 'Porcentaje', 'Descripcion'],
+  Config: ['Clave', 'Valor', 'Descripcion'],
+  Conversaciones: ['Fecha', 'Usuario', 'Asistente', 'Intencion']
+};
+
+var CONFIG_DEFECTO = [
+  ['GASTO_FIJO_PCT', 30, '% de gasto fijo sobre el costo de producción (materia prima + mano de obra)'],
+  ['MARGEN_OBJETIVO', 40, '% de utilidad que buscas sobre el precio de venta (precio sugerido)'],
+  ['NOMBRE_ASISTENTE', 'Luz', 'Nombre con el que se presenta el asistente'],
+  ['CLAVE', '', 'Clave opcional. Si la pones, escríbela también en la página (⚙️)']
+];
+
+var BOLSILLOS_DEFECTO = [
+  ['Utilidad (dueño)', 40, 'Lo que te pagas tú'],
+  ['Reinversión', 30, 'Más materia prima, moldes, herramientas'],
+  ['Préstamo / intereses', 20, 'Cuotas e intereses de créditos'],
+  ['Ahorro / imprevistos', 10, 'Fondo de emergencia']
+];
+
+var ESTADOS = ['pendiente', 'en produccion', 'listo', 'entregado', 'pagado', 'cancelado'];
+
+/* ============================================================
+ *  1. ENTRADA WEB
+ * ============================================================ */
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  // JSONP: la página lo usa si el navegador bloquea la conexión normal (POST)
+  if (p.callback) {
+    var cb = String(p.callback);
+    if (!/^[A-Za-z_$][\w$]{0,60}$/.test(cb)) return responder_({ ok: false, error: 'callback inválido' });
+    var cuerpo = {};
+    try { cuerpo = JSON.parse(p.payload || '{}'); } catch (err) { cuerpo = {}; }
+    return ContentService.createTextOutput(cb + '(' + JSON.stringify(manejar_(cuerpo)) + ');')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  if (p.accion) return responder_(manejar_(p));
+  return responder_({ ok: true, app: 'asistente-velas', mensaje: 'Cerebro del asistente de velas activo', version: VERSION });
+}
+
+function doPost(e) {
+  var body = {};
+  try {
+    body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  } catch (err) {
+    return responder_({ ok: false, error: 'JSON inválido' });
+  }
+  return responder_(manejar_(body));
+}
+
+function responder_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function manejar_(body) {
+  CACHE_ = {};
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    asegurarHojas_();
+    var cfg = config_();
+    if (cfg.CLAVE && String(body.clave || '') !== String(cfg.CLAVE)) {
+      return { ok: false, error: 'Clave incorrecta. Revísala en ⚙️ de la página.' };
+    }
+    var r;
+    switch (body.accion) {
+      case 'chat':
+        r = velasInterpretar(String(body.texto || ''));
+        registrarConversacion_(body.texto, r);
+        return { ok: true, texto: r.texto, tarjeta: r.tarjeta || null, intencion: r.intencion, datosCambiaron: !!r.cambio };
+      case 'datos':
+        return { ok: true, datos: datos_() };
+      case 'costeo':
+        return { ok: true, costeo: costeoProducto_(body.producto, Number(body.cantidad) || 1, body.precio) };
+      case 'guardarMateria':
+        guardarMateria_(body.materia || {});
+        return { ok: true, datos: datos_() };
+      case 'guardarProducto':
+        guardarProducto_(body.producto || {});
+        return { ok: true, datos: datos_() };
+      case 'guardarPedido':
+        var ped = registrarPedido_(body.cliente || '', body.items || []);
+        return { ok: true, pedido: ped, datos: datos_() };
+      case 'estadoPedido':
+        cambiarEstadoPedido_(Number(body.id), String(body.estado || ''));
+        return { ok: true, datos: datos_() };
+      case 'eliminar':
+        eliminar_(body.tipo, body.nombre);
+        return { ok: true, datos: datos_() };
+      case 'guardarConfig':
+        guardarConfig_(body.config || {}, body.bolsillos);
+        return { ok: true, datos: datos_() };
+      case 'ping':
+        return { ok: true, version: VERSION, app: 'asistente-velas' };
+      default:
+        return { ok: false, error: 'Acción desconocida: ' + body.accion };
+    }
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ============================================================
+ *  2. CONFIGURACIÓN DE HOJAS
+ * ============================================================ */
+
+/** Ejecútala una vez desde el editor: crea todas las hojas. */
+function configurarHojas() {
+  CACHE_ = {};
+  asegurarHojas_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var hoja1 = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1');
+  if (hoja1 && hoja1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(hoja1);
+  return 'Hojas listas ✔';
+}
+
+/** Datos de ejemplo para probar (no borra nada). */
+function cargarEjemplo() {
+  CACHE_ = {};
+  asegurarHojas_();
+  var mats = [
+    ['Cera de soya', 'g', 30], ['Pabilo', 'und', 250], ['Esencia de lavanda', 'ml', 400],
+    ['Colorante', 'g', 120], ['Frasco de vidrio', 'und', 2500]
+  ];
+  mats.forEach(function (m) { guardarMateria_({ Nombre: m[0], Unidad: m[1], CostoUnitario: m[2] }); });
+  guardarProducto_({ Nombre: 'Perrito', PrecioVenta: 18000, ManoObra: 2500, receta: [
+    { materia: 'Cera de soya', cantidad: 120, unidad: 'g' },
+    { materia: 'Pabilo', cantidad: 1, unidad: 'und' },
+    { materia: 'Esencia de lavanda', cantidad: 6, unidad: 'ml' },
+    { materia: 'Colorante', cantidad: 2, unidad: 'g' }
+  ] });
+  guardarProducto_({ Nombre: 'Vela en frasco', PrecioVenta: 32000, ManoObra: 4000, receta: [
+    { materia: 'Cera de soya', cantidad: 200, unidad: 'g' },
+    { materia: 'Pabilo', cantidad: 1, unidad: 'und' },
+    { materia: 'Esencia de lavanda', cantidad: 10, unidad: 'ml' },
+    { materia: 'Frasco de vidrio', cantidad: 1, unidad: 'und' }
+  ] });
+  return 'Ejemplo cargado ✔';
+}
+
+function asegurarHojas_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(ESQUEMA).forEach(function (nombre) {
+    var sh = ss.getSheetByName(nombre);
+    if (!sh) {
+      sh = ss.insertSheet(nombre);
+      var enc = ESQUEMA[nombre];
+      sh.getRange(1, 1, 1, enc.length).setValues([enc]).setFontWeight('bold')
+        .setBackground('#3b2a1a').setFontColor('#ffe7c2');
+      sh.setFrozenRows(1);
+      if (nombre === 'Config') sh.getRange(2, 1, CONFIG_DEFECTO.length, 3).setValues(CONFIG_DEFECTO);
+      if (nombre === 'Bolsillos') sh.getRange(2, 1, BOLSILLOS_DEFECTO.length, 3).setValues(BOLSILLOS_DEFECTO);
+    } else {
+      // hojas creadas con una versión anterior: agregar columnas nuevas al final
+      var enc2 = ESQUEMA[nombre];
+      var actual = sh.getRange(1, 1, 1, enc2.length).getValues()[0];
+      enc2.forEach(function (h, j) { if (actual[j] === '' || actual[j] === null || actual[j] === undefined) sh.getRange(1, j + 1).setValue(h); });
+    }
+  });
+  var claves = leer_('Config').map(function (r) { return String(r.Clave).trim(); });
+  CONFIG_DEFECTO.forEach(function (c) { if (claves.indexOf(c[0]) < 0) agregar_('Config', { Clave: c[0], Valor: c[1], Descripcion: c[2] }); });
+}
+
+/** % de gasto fijo sobre el costo de producción (por defecto 30 %). */
+function gastoFijoPct_() {
+  var v = config_().GASTO_FIJO_PCT;
+  if (v === undefined || v === null || v === '') return 0.3;
+  return pct_(v);
+}
+
+/* ============================================================
+ *  3. ACCESO A TABLAS
+ * ============================================================ */
+
+var CACHE_ = {};
+
+function hoja_(nombre) {
+  return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nombre);
+}
+
+function leer_(nombre) {
+  if (CACHE_[nombre]) return CACHE_[nombre];
+  var enc = ESQUEMA[nombre];
+  var valores = hoja_(nombre).getDataRange().getValues();
+  var filas = [];
+  for (var i = 1; i < valores.length; i++) {
+    var fila = valores[i];
+    var vacia = fila.every(function (v) { return v === '' || v === null; });
+    if (vacia) continue;
+    var o = { _fila: i + 1 };
+    enc.forEach(function (h, j) { o[h] = fila[j] === undefined ? '' : fila[j]; });
+    filas.push(o);
+  }
+  CACHE_[nombre] = filas;
+  return filas;
+}
+
+function agregar_(nombre, obj) {
+  var enc = ESQUEMA[nombre];
+  hoja_(nombre).appendRow(enc.map(function (h) { return obj[h] === undefined ? '' : obj[h]; }));
+  delete CACHE_[nombre];
+}
+
+function actualizar_(nombre, fila, obj) {
+  var enc = ESQUEMA[nombre];
+  var sh = hoja_(nombre);
+  enc.forEach(function (h, j) {
+    if (obj[h] !== undefined) sh.getRange(fila, j + 1).setValue(obj[h]);
+  });
+  delete CACHE_[nombre];
+}
+
+function borrarFilas_(nombre, filas) {
+  var sh = hoja_(nombre);
+  filas.slice().sort(function (a, b) { return b - a; }).forEach(function (f) { sh.deleteRow(f); });
+  delete CACHE_[nombre];
+}
+
+function ahora_() { return new Date(); }
+
+function config_() {
+  var c = {};
+  leer_('Config').forEach(function (r) { c[String(r.Clave).trim()] = r.Valor; });
+  return c;
+}
+
+function setConfig_(clave, valor) {
+  var fila = leer_('Config').filter(function (r) { return String(r.Clave).trim() === clave; })[0];
+  if (fila) actualizar_('Config', fila._fila, { Valor: valor });
+  else agregar_('Config', { Clave: clave, Valor: valor, Descripcion: '' });
+}
+
+function pct_(v) {
+  var n = Number(v) || 0;
+  return n > 1 ? n / 100 : n;
+}
+
+function bolsillos_() {
+  var filas = leer_('Bolsillos');
+  var crudo = filas.map(function (r) { return Number(r.Porcentaje) || 0; });
+  var suma = crudo.reduce(function (a, b) { return a + b; }, 0);
+  var div = suma > 1.5 ? 100 : 1;
+  return filas.map(function (r, i) {
+    return { nombre: String(r.Bolsillo), pct: crudo[i] / div, descripcion: String(r.Descripcion || ''), _fila: r._fila };
+  });
+}
+
+/* ============================================================
+ *  4. TEXTO: NÚMEROS, NORMALIZACIÓN, BÚSQUEDA
+ * ============================================================ */
+
+var NUM_PAL = {
+  un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
+  diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17,
+  dieciocho: 18, diecinueve: 19, veinte: 20, veintiun: 21, veintiuno: 21, veintiuna: 21, veintidos: 22,
+  veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28,
+  veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80,
+  noventa: 90, cien: 100, ciento: 100, doscientos: 200, doscientas: 200, trescientos: 300,
+  trescientas: 300, cuatrocientos: 400, quinientos: 500, quinientas: 500, seiscientos: 600,
+  setecientos: 700, ochocientos: 800, novecientos: 900, docena: 12
+};
+
+function sinTildes_(s) {
+  return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+/** Convierte números hablados/escritos a dígitos simples. */
+function preprocesar_(texto) {
+  var s = ' ' + String(texto || '').replace(/\s+/g, ' ') + ' ';
+  s = s.replace(/\$\s*/g, ' ');
+  // "treinta y cinco" -> "35"
+  s = s.replace(/\b(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\s+y\s+(uno|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/gi,
+    function (m, a, b) { return String(NUM_PAL[a.toLowerCase()] + NUM_PAL[b.toLowerCase()]); });
+  // palabras sueltas
+  s = s.replace(/[A-Za-zÁÉÍÓÚáéíóúÑñÜü]+/g, function (w) {
+    var k = sinTildes_(w.toLowerCase());
+    return Object.prototype.hasOwnProperty.call(NUM_PAL, k) ? String(NUM_PAL[k]) : w;
+  });
+  // "100 20" (ciento veinte) -> 120 ; "200 50" -> 250
+  s = s.replace(/\b([1-9]00) ([1-9]?\d)\b(?! ?%)/g, function (m, a, b) { return String(Number(a) + Number(b)); });
+  // separadores de miles: 25.000 / 1.500.000 / 25,000
+  s = s.replace(/\b\d{1,3}(?:[.,]\d{3})+\b/g, function (m) { return m.replace(/[.,]/g, ''); });
+  // decimales con coma
+  s = s.replace(/(\d),(\d)/g, '$1.$2');
+  // millones y miles
+  s = s.replace(/(\d+(?:\.\d+)?)\s*(millones|millon|millón)(?:\s+(\d+(?:\.\d+)?)\s*mil\b)?/gi, function (m, a, _x, b) {
+    return String(Math.round(Number(a) * 1e6 + (b ? Number(b) * 1000 : 0)));
+  });
+  s = s.replace(/(\d+(?:\.\d+)?)\s*mil\s+(\d{1,3})\b(?!\s*(?:mil|%))/gi, function (m, a, b) { return String(Math.round(Number(a) * 1000 + Number(b))); });
+  s = s.replace(/(\d+(?:\.\d+)?)\s*mil\b/gi, function (m, a) { return String(Math.round(Number(a) * 1000)); });
+  s = s.replace(/\bmil\b/gi, '1000');
+  s = s.replace(/(\d+(?:\.\d+)?)\s*k\b/gi, function (m, a) { return String(Math.round(Number(a) * 1000)); });
+  // "20g" -> "20 g"
+  s = s.replace(/(\d)([A-Za-zÁÉÍÓÚáéíóúñ])/g, '$1 $2');
+  s = s.replace(/(\d)\s*%/g, '$1 %');
+  s = s.replace(/#\s*(\d)/g, ' $1');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/** Minúsculas, sin tildes ni signos. Mantiene la misma longitud que el original. */
+function normalizar_(s) {
+  var out = '';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charAt(i);
+    var n = sinTildes_(c.toLowerCase());
+    if (n.length !== 1) n = ' ';
+    if (/[¿?¡!,;:"“”()\[\]{}*_]/.test(n)) n = ' ';
+    if (n === '.' && !(/\d/.test(s.charAt(i - 1) || '') && /\d/.test(s.charAt(i + 1) || ''))) n = ' ';
+    out += n;
+  }
+  return out;
+}
+
+function singular_(w) {
+  if (/^\d/.test(w)) return w;
+  if (w.length > 4 && /ces$/.test(w)) return w.slice(0, -3) + 'z';
+  if (w.length > 4 && /[^aeiou]es$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && /s$/.test(w)) return w.slice(0, -1);
+  return w;
+}
+
+var CONECTORES = { de: 1, del: 1, la: 1, el: 1, los: 1, las: 1, tipo: 1, con: 1, en: 1, para: 1, un: 1, una: 1 };
+
+function clave_(nombre) {
+  return normalizar_(String(nombre)).split(/\s+/).filter(function (w) { return w && !CONECTORES[w]; })
+    .map(singular_).join(' ');
+}
+
+function analizar_(texto) {
+  var orig = preprocesar_(texto);
+  var t = normalizar_(orig);
+  var tokens = [];
+  var re = /\S+/g, m;
+  while ((m = re.exec(t))) tokens.push({ w: m[0], s: singular_(m[0]), i: m.index, f: m.index + m[0].length });
+  return { orig: orig, t: t, tokens: tokens, crudo: String(texto || '') };
+}
+
+/** Busca entidades (productos o materias) dentro del texto. */
+function buscarEnTexto_(ctx, entidades, campo) {
+  var hallados = [];
+  entidades.forEach(function (ent) {
+    var k = clave_(ent[campo]).split(' ').filter(Boolean);
+    if (!k.length) return;
+    for (var a = 0; a < ctx.tokens.length; a++) {
+      if (ctx.tokens[a].s !== k[0]) continue;
+      var j = 1, b = a + 1, ok = true;
+      while (j < k.length) {
+        if (b >= ctx.tokens.length) { ok = false; break; }
+        if (ctx.tokens[b].s === k[j]) { j++; b++; continue; }
+        if (CONECTORES[ctx.tokens[b].w]) { b++; continue; }
+        ok = false; break;
+      }
+      if (ok) hallados.push({ ent: ent, t0: a, t1: b - 1, largo: k.length, ini: ctx.tokens[a].i, fin: ctx.tokens[b - 1].f });
+    }
+  });
+  hallados.sort(function (x, y) { return y.largo - x.largo || x.t0 - y.t0; });
+  var usados = {}, res = [];
+  hallados.forEach(function (h) {
+    for (var q = h.t0; q <= h.t1; q++) if (usados[q]) return;
+    for (var q2 = h.t0; q2 <= h.t1; q2++) usados[q2] = 1;
+    res.push(h);
+  });
+  return res.sort(function (x, y) { return x.t0 - y.t0; });
+}
+
+/** Coincidencia parcial: "cera" encuentra "Cera de soya". */
+function buscarParcial_(ctx, entidades, campo, excluirTokens) {
+  var res = [];
+  entidades.forEach(function (ent) {
+    var palabras = clave_(ent[campo]).split(' ').filter(function (w) { return w.length > 2; });
+    var ok = palabras.some(function (p) {
+      return ctx.tokens.some(function (tk, idx) { return !(excluirTokens && excluirTokens[idx]) && tk.s === p; });
+    });
+    if (ok) res.push(ent);
+  });
+  return res;
+}
+
+function esNumero_(w) { return /^\d+(\.\d+)?$/.test(w); }
+
+var PALABRAS_SALTO = { vela: 1, de: 1, del: 1, tipo: 1, unidad: 1, el: 1, la: 1, los: 1, las: 1, producto: 1, modelo: 1, referencia: 1, und: 1, pieza: 1 };
+
+/** Cantidad asociada a un producto encontrado: "20 perritos", "20 velas de perrito". */
+function cantidadPara_(ctx, h) {
+  for (var a = h.t0 - 1, saltos = 0; a >= 0 && saltos < 4; a--, saltos++) {
+    var tk = ctx.tokens[a];
+    if (esNumero_(tk.w)) return Number(tk.w);
+    if (!PALABRAS_SALTO[tk.s]) break;
+  }
+  // después: "perrito, 20 unidades" / "perrito x 20"
+  var sig = ctx.tokens[h.t1 + 1], sig2 = ctx.tokens[h.t1 + 2];
+  if (sig && (sig.w === 'x' || sig.w === 'por') && sig2 && esNumero_(sig2.w)) return Number(sig2.w);
+  if (sig && esNumero_(sig.w) && sig2 && /^(unidad|vela|und|pieza)/.test(sig2.s)) return Number(sig.w);
+  return null;
+}
+
+/** Busca "para 20", "20 unidades", "pedido de 20" en cualquier parte. */
+function itemsDe_(ctx, hp) {
+  var mapa = {}, orden = [];
+  hp.forEach(function (h) {
+    var k = clave_(h.ent.Nombre);
+    var c = cantidadPara_(ctx, h);
+    if (!mapa[k]) { mapa[k] = { producto: h.ent.Nombre, cantidad: c }; orden.push(k); }
+    else if (c) mapa[k].cantidad = c;
+  });
+  var items = orden.map(function (k) { return mapa[k]; });
+  if (items.length === 1 && !items[0].cantidad) items[0].cantidad = cantidadSuelta_(ctx);
+  return items;
+}
+
+function cantidadSuelta_(ctx) {
+  var m = ctx.t.match(/\b(?:para|de|pedido de|por)\s+(\d+(?:\.\d+)?)\b(?!\s*(?:%|por ciento|gramos?|g|kg|kilos?|ml|litros?|gotas?|pesos))/);
+  if (m) return Number(m[1]);
+  m = ctx.t.match(/\b(\d+(?:\.\d+)?)\s+(?:unidades|velas|piezas|und)\b/);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+/* ============================================================
+ *  5. UNIDADES
+ * ============================================================ */
+
+var UNIDADES_RE = [
+  [/^(kilogramos?|kilos?|kgs?)\b/, 'kg'],
+  [/^(miligramos?|mg)\b/, 'mg'],
+  [/^(gramos?|grs?|g)\b/, 'g'],
+  [/^(mililitros?|ml|cc|centimetros? cubicos?)\b/, 'ml'],
+  [/^(litros?|lts?|l)\b/, 'l'],
+  [/^(centimetros?|cms?)\b/, 'cm'],
+  [/^(milimetros?|mm)\b/, 'mm'],
+  [/^(metros?|mts?|m)\b/, 'm'],
+  [/^(onzas?|oz)\b/, 'oz'],
+  [/^(libras?|lbs?)\b/, 'lb'],
+  [/^(gotas?)\b/, 'gotas'],
+  [/^(unidad(?:es)?|unds?|unid|piezas?|pzas?)\b/, 'und']
+];
+
+var FACTOR = {
+  g: ['masa', 1], kg: ['masa', 1000], mg: ['masa', 0.001], oz: ['masa', 28.3495], lb: ['masa', 453.592],
+  ml: ['vol', 1], l: ['vol', 1000],
+  cm: ['long', 1], m: ['long', 100], mm: ['long', 0.1],
+  gotas: ['gotas', 1], und: ['und', 1]
+};
+
+var NOMBRE_UNIDAD = {
+  g: ['gramo', 'gramos'], kg: ['kilo', 'kilos'], mg: ['miligramo', 'miligramos'],
+  ml: ['mililitro', 'mililitros'], l: ['litro', 'litros'], cm: ['centímetro', 'centímetros'],
+  m: ['metro', 'metros'], mm: ['milímetro', 'milímetros'], oz: ['onza', 'onzas'], lb: ['libra', 'libras'],
+  gotas: ['gota', 'gotas'], und: ['unidad', 'unidades']
+};
+
+function unidadNorm_(u) {
+  var t = normalizar_(String(u || '')).trim();
+  if (!t) return '';
+  for (var i = 0; i < UNIDADES_RE.length; i++) if (UNIDADES_RE[i][0].test(t)) return UNIDADES_RE[i][1];
+  return t;
+}
+
+function leerUnidad_(tn) {
+  for (var i = 0; i < UNIDADES_RE.length; i++) {
+    var m = tn.match(UNIDADES_RE[i][0]);
+    if (m) return { unidad: UNIDADES_RE[i][1], largo: m[0].length };
+  }
+  return null;
+}
+
+function convertir_(cant, de, a) {
+  de = unidadNorm_(de) || 'und'; a = unidadNorm_(a) || 'und';
+  if (de === a) return { valor: cant, ok: true };
+  var fd = FACTOR[de], fa = FACTOR[a];
+  if (fd && fa && fd[0] === fa[0]) return { valor: cant * fd[1] / fa[1], ok: true };
+  return { valor: cant, ok: false };
+}
+
+/* ============================================================
+ *  6. FORMATOS
+ * ============================================================ */
+
+function fmtNum_(n, dec) {
+  if (n === null || n === undefined || isNaN(n)) return '0';
+  dec = dec === undefined ? 2 : dec;
+  var f = Math.pow(10, dec);
+  var r = Math.round(Number(n) * f) / f;
+  var neg = r < 0; r = Math.abs(r);
+  var ent = Math.floor(r), frac = Math.round((r - ent) * f);
+  var s = String(ent).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  if (frac > 0) s += ',' + String(frac).padStart(dec, '0').replace(/0+$/, '');
+  return (neg ? '-' : '') + s;
+}
+
+function fmtPesos_(n) { return '$' + fmtNum_(Math.round(Number(n) || 0), 0); }
+function fmtPct_(p) { return fmtNum_((Number(p) || 0) * 100, 1) + '%'; }
+
+function plural_(nombre, n) {
+  if (Math.abs(n) === 1) return nombre;
+  var partes = String(nombre).split(' ');
+  var p = partes[0];
+  if (/[aeiouáéó]$/i.test(p)) p += 's';
+  else if (/[áéíóú][ns]$/i.test(p)) p = sinTildes_(p.slice(0, -2)) + p.slice(-2).replace(/[áéíóú]/, function (c) { return sinTildes_(c); }) + 'es';
+  else if (/z$/i.test(p)) p = p.slice(0, -1) + 'ces';
+  else if (!/s$/i.test(p)) p += 'es';
+  partes[0] = p;
+  return partes.join(' ');
+}
+
+/** "20 gramos de Cera de soya" · "2 pabilos" */
+function fmtCant_(cant, unidad, materia) {
+  unidad = unidadNorm_(unidad) || 'und';
+  var n = Math.round(cant * 100) / 100;
+  if (unidad === 'und') return fmtNum_(n) + ' ' + plural_(materia, n).toLowerCase();
+  var nu = NOMBRE_UNIDAD[unidad];
+  var u = nu ? nu[n === 1 ? 0 : 1] : unidad;
+  // pasar a kilos / litros cuando es mucho
+  if ((unidad === 'g' && n >= 1000) || (unidad === 'ml' && n >= 1000)) {
+    var grande = n / 1000;
+    var ng = unidad === 'g' ? (grande === 1 ? 'kilo' : 'kilos') : (grande === 1 ? 'litro' : 'litros');
+    return fmtNum_(grande) + ' ' + ng + ' de ' + materia.toLowerCase();
+  }
+  return fmtNum_(n) + ' ' + u + ' de ' + materia.toLowerCase();
+}
+
+function capitalizar_(s) {
+  s = String(s || '').trim().replace(/\s+/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function limpiarNombre_(s) {
+  s = String(s || '').trim();
+  var antes;
+  do {
+    antes = s;
+    s = s.replace(/^(?:el|la|los|las|un|una|1|de|del|llamad[oa]|nuev[oa]|producto|materia prima)\s+/i, '');
+  } while (s !== antes);
+  s = s.replace(/\s+(?:por favor|porfa|gracias)$/i, '');
+  s = s.replace(/[\s.,;:]+$/, '');
+  return capitalizar_(s);
+}
+
+/* ============================================================
+ *  7. DOMINIO: MATERIAS, PRODUCTOS, RECETAS
+ * ============================================================ */
+
+function buscarPorNombre_(tabla, campo, nombre) {
+  var k = clave_(nombre);
+  return leer_(tabla).filter(function (r) { return clave_(r[campo]) === k; })[0] || null;
+}
+
+function materia_(nombre) { return buscarPorNombre_('MateriasPrimas', 'Nombre', nombre); }
+function producto_(nombre) { return buscarPorNombre_('Productos', 'Nombre', nombre); }
+
+function receta_(nombreProducto) {
+  var k = clave_(nombreProducto);
+  return leer_('Recetas').filter(function (r) { return clave_(r.Producto) === k; });
+}
+
+function guardarMateria_(m) {
+  var nombre = limpiarNombre_(m.Nombre);
+  if (!nombre) throw new Error('Falta el nombre de la materia prima');
+  var existe = materia_(nombre);
+  var datos = { Actualizado: ahora_() };
+  if (m.Unidad !== undefined && m.Unidad !== '') datos.Unidad = unidadNorm_(m.Unidad);
+  if (m.CostoUnitario !== undefined && m.CostoUnitario !== '') datos.CostoUnitario = Number(m.CostoUnitario) || 0;
+  if (m.Stock !== undefined && m.Stock !== '') datos.Stock = Number(m.Stock) || 0;
+  if (m.Notas !== undefined) datos.Notas = m.Notas;
+  if (existe) {
+    if (m.NombreNuevo) datos.Nombre = limpiarNombre_(m.NombreNuevo);
+    actualizar_('MateriasPrimas', existe._fila, datos);
+    return { nueva: false, nombre: existe.Nombre };
+  }
+  datos.Nombre = nombre;
+  if (!datos.Unidad) datos.Unidad = 'und';
+  if (datos.CostoUnitario === undefined) datos.CostoUnitario = 0;
+  agregar_('MateriasPrimas', datos);
+  return { nueva: true, nombre: nombre };
+}
+
+function guardarProducto_(p) {
+  var nombre = limpiarNombre_(p.Nombre);
+  if (!nombre) throw new Error('Falta el nombre del producto');
+  var existe = producto_(nombre);
+  var datos = { Actualizado: ahora_() };
+  if (p.PrecioVenta !== undefined && p.PrecioVenta !== '') datos.PrecioVenta = Number(p.PrecioVenta) || 0;
+  if (p.Descripcion !== undefined) datos.Descripcion = p.Descripcion;
+  if (p.ManoObra !== undefined && p.ManoObra !== '') datos.ManoObra = Number(p.ManoObra) || 0;
+  if (existe) {
+    actualizar_('Productos', existe._fila, datos);
+    nombre = existe.Nombre;
+  } else {
+    datos.Nombre = nombre;
+    agregar_('Productos', datos);
+  }
+  if (p.receta) {
+    if (p.reemplazarReceta !== false && existe) {
+      borrarFilas_('Recetas', receta_(nombre).map(function (r) { return r._fila; }));
+    }
+    p.receta.forEach(function (it) { ponerIngrediente_(nombre, it.materia, Number(it.cantidad) || 0, it.unidad); });
+  }
+  return { nuevo: !existe, nombre: nombre };
+}
+
+/** Agrega o actualiza una línea de receta. Crea la materia prima si no existe. */
+function ponerIngrediente_(nombreProducto, nombreMateria, cantidad, unidad) {
+  var mat = materia_(nombreMateria);
+  var creada = false;
+  unidad = unidadNorm_(unidad);
+  if (!mat) {
+    guardarMateria_({ Nombre: nombreMateria, Unidad: unidad || 'und', CostoUnitario: 0 });
+    mat = materia_(nombreMateria);
+    creada = true;
+  }
+  if (!unidad) unidad = unidadNorm_(mat.Unidad) || 'und';
+  var linea = receta_(nombreProducto).filter(function (r) { return clave_(r.MateriaPrima) === clave_(mat.Nombre); })[0];
+  if (linea) actualizar_('Recetas', linea._fila, { Cantidad: cantidad, Unidad: unidad });
+  else agregar_('Recetas', { Producto: nombreProducto, MateriaPrima: mat.Nombre, Cantidad: cantidad, Unidad: unidad });
+  return { materia: mat.Nombre, creada: creada, cantidad: cantidad, unidad: unidad };
+}
+
+/** Necesidades de materia prima para N unidades de un producto (en unidad de la materia). */
+function necesidades_(nombreProducto, cantidad) {
+  return receta_(nombreProducto).map(function (r) {
+    var mat = materia_(r.MateriaPrima) || { Nombre: r.MateriaPrima, Unidad: r.Unidad, CostoUnitario: 0, Stock: '' };
+    var uMat = unidadNorm_(mat.Unidad) || unidadNorm_(r.Unidad) || 'und';
+    var conv = convertir_(Number(r.Cantidad) || 0, r.Unidad, uMat);
+    var porUnidad = conv.ok ? conv.valor : Number(r.Cantidad) || 0;
+    var u = conv.ok ? uMat : unidadNorm_(r.Unidad);
+    var costoU = Number(mat.CostoUnitario) || 0;
+    return {
+      materia: mat.Nombre, unidad: u, porUnidad: porUnidad, total: porUnidad * cantidad,
+      recetaCantidad: Number(r.Cantidad) || 0, recetaUnidad: unidadNorm_(r.Unidad),
+      costoUnitario: costoU, costoPorVela: porUnidad * costoU, costo: porUnidad * cantidad * costoU,
+      sinCosto: !costoU, unidadIncompatible: !conv.ok,
+      stock: mat.Stock === '' || mat.Stock === null || mat.Stock === undefined ? null : Number(mat.Stock)
+    };
+  });
+}
+
+function sumarNecesidades_(listas) {
+  var mapa = {}, orden = [];
+  listas.forEach(function (lista) {
+    lista.forEach(function (n) {
+      var k = clave_(n.materia) + '|' + n.unidad;
+      if (!mapa[k]) { mapa[k] = JSON.parse(JSON.stringify(n)); mapa[k].total = 0; mapa[k].costo = 0; orden.push(k); }
+      mapa[k].total += n.total; mapa[k].costo += n.costo;
+    });
+  });
+  return orden.map(function (k) {
+    var n = mapa[k];
+    n.faltante = n.stock === null ? null : Math.max(0, n.total - n.stock);
+    return n;
+  });
+}
+
+/* ============================================================
+ *  8. COSTEO Y BOLSILLOS
+ * ============================================================ */
+
+function costeoProducto_(nombreProducto, cantidad, precioForzado) {
+  var prod = producto_(nombreProducto);
+  if (!prod) throw new Error('No encuentro el producto "' + nombreProducto + '"');
+  cantidad = Number(cantidad) || 1;
+  var cfg = config_();
+  var nec = necesidades_(prod.Nombre, cantidad);
+  var costoMPUnit = nec.reduce(function (a, n) { return a + n.costoPorVela; }, 0);
+  var moUnit = Number(prod.ManoObra) || 0;
+  var gfPct = gastoFijoPct_();
+  var gfUnit = (costoMPUnit + moUnit) * gfPct;
+  var margenObj = pct_(cfg.MARGEN_OBJETIVO);
+  if (margenObj >= 0.95) margenObj = 0.95;
+  var precioSugerido = (costoMPUnit + moUnit + gfUnit) / (1 - margenObj);
+  var precio = Number(precioForzado) || Number(prod.PrecioVenta) || 0;
+  var esSugerido = false;
+  if (!precio) { precio = Math.ceil(precioSugerido / 100) * 100; esSugerido = true; }
+
+  var c = armarCosteo_(cantidad * precio, costoMPUnit * cantidad, moUnit * cantidad, gfUnit * cantidad);
+  c.producto = prod.Nombre;
+  c.cantidad = cantidad;
+  c.precioUnitario = precio;
+  c.precioEsSugerido = esSugerido;
+  c.precioSugerido = Math.ceil(precioSugerido / 100) * 100;
+  c.costoMPUnit = costoMPUnit;
+  c.manoObraUnit = moUnit;
+  c.costoProduccionUnit = costoMPUnit + moUnit;
+  c.gastoFijoUnit = gfUnit;
+  c.gastoFijoPct = gfPct;
+  c.costoTotalUnit = costoMPUnit + moUnit + gfUnit;
+  c.detalle = nec;
+  c.advertencias = [];
+  if (!nec.length) c.advertencias.push('El producto no tiene receta todavía.');
+  var sinCosto = nec.filter(function (n) { return n.sinCosto; }).map(function (n) { return n.materia; });
+  if (sinCosto.length) c.advertencias.push('Sin costo registrado: ' + sinCosto.join(', ') + '.');
+  if (!moUnit) c.advertencias.push('El producto no tiene mano de obra registrada.');
+  if (esSugerido) c.advertencias.push('El producto no tiene precio de venta; usé el precio sugerido.');
+  return c;
+}
+
+function armarCosteo_(ventas, costoMP, manoObra, gastoFijo) {
+  var costoProduccion = costoMP + manoObra;
+  var margenBruto = ventas - costoProduccion;
+  var ganancia = margenBruto - gastoFijo;
+  var bols = bolsillos_().map(function (b) {
+    return { nombre: b.nombre, pct: b.pct, valor: ganancia > 0 ? ganancia * b.pct : 0, descripcion: b.descripcion };
+  });
+  var dist = [
+    { nombre: 'Reposición de materia prima', valor: costoMP, tipo: 'costo' },
+    { nombre: 'Mano de obra', valor: manoObra, tipo: 'costo' },
+    { nombre: 'Gastos fijos', valor: gastoFijo, tipo: 'costo' }
+  ].concat(bols.map(function (b) { return { nombre: b.nombre, valor: b.valor, tipo: 'bolsillo', pct: b.pct }; }));
+  return {
+    ventas: ventas, costoMP: costoMP, manoObra: manoObra, costoProduccion: costoProduccion,
+    gastoFijo: gastoFijo, costoTotal: costoProduccion + gastoFijo,
+    margenBruto: margenBruto, margenBrutoPct: ventas ? margenBruto / ventas : 0,
+    ganancia: ganancia, margenUtilidadPct: ventas ? ganancia / ventas : 0,
+    bolsillos: bols, distribucion: dist,
+    sumaBolsillos: bols.reduce(function (a, b) { return a + b.pct; }, 0)
+  };
+}
+
+function costeoItems_(items) {
+  var partes = items.map(function (it) { return costeoProducto_(it.producto, it.cantidad, it.precio); });
+  var c = armarCosteo_(
+    partes.reduce(function (a, p) { return a + p.ventas; }, 0),
+    partes.reduce(function (a, p) { return a + p.costoMP; }, 0),
+    partes.reduce(function (a, p) { return a + p.manoObra; }, 0),
+    partes.reduce(function (a, p) { return a + p.gastoFijo; }, 0));
+  c.items = partes.map(function (p) {
+    return { producto: p.producto, cantidad: p.cantidad, precioUnitario: p.precioUnitario, ventas: p.ventas,
+      costoMP: p.costoMP, manoObra: p.manoObra, gastoFijo: p.gastoFijo, ganancia: p.ganancia, precioEsSugerido: p.precioEsSugerido };
+  });
+  c.necesidades = sumarNecesidades_(partes.map(function (p) { return p.detalle; }));
+  c.advertencias = [];
+  partes.forEach(function (p) { p.advertencias.forEach(function (a) { if (c.advertencias.indexOf(a) < 0) c.advertencias.push(a); }); });
+  return c;
+}
+
+/* ============================================================
+ *  9. PEDIDOS
+ * ============================================================ */
+
+function siguientePedido_() {
+  var max = 0;
+  leer_('Pedidos').forEach(function (r) { max = Math.max(max, Number(r.PedidoID) || 0); });
+  return max + 1;
+}
+
+function registrarPedido_(cliente, items) {
+  items = (items || []).filter(function (it) { return it.producto && Number(it.cantidad) > 0; });
+  if (!items.length) throw new Error('El pedido no tiene productos');
+  var c = costeoItems_(items);
+  var id = siguientePedido_();
+  var fecha = ahora_();
+  var partes = items.map(function (it) { return costeoProducto_(it.producto, it.cantidad, it.precio); });
+  partes.forEach(function (p) {
+    agregar_('Pedidos', {
+      PedidoID: id, Fecha: fecha, Cliente: capitalizar_(cliente || ''), Producto: p.producto, Cantidad: p.cantidad,
+      PrecioUnitario: p.precioUnitario, Venta: p.ventas, CostoMP: Math.round(p.costoMP), GastoFijo: Math.round(p.gastoFijo),
+      MargenBruto: Math.round(p.margenBruto), Ganancia: Math.round(p.ganancia), Estado: 'pendiente', ManoObra: Math.round(p.manoObra)
+    });
+  });
+  c.id = id; c.cliente = capitalizar_(cliente || ''); c.fecha = fecha; c.estado = 'pendiente';
+  return c;
+}
+
+function pedidos_() {
+  var mapa = {}, orden = [];
+  leer_('Pedidos').forEach(function (r) {
+    var id = Number(r.PedidoID);
+    if (!mapa[id]) {
+      mapa[id] = { id: id, fecha: r.Fecha, cliente: r.Cliente, estado: String(r.Estado || 'pendiente'), items: [],
+        ventas: 0, costoMP: 0, manoObra: 0, gastoFijo: 0, margenBruto: 0, ganancia: 0, filas: [] };
+      orden.push(id);
+    }
+    var p = mapa[id];
+    p.items.push({ producto: r.Producto, cantidad: Number(r.Cantidad), precioUnitario: Number(r.PrecioUnitario) });
+    p.ventas += Number(r.Venta) || 0; p.costoMP += Number(r.CostoMP) || 0; p.gastoFijo += Number(r.GastoFijo) || 0;
+    p.manoObra += Number(r.ManoObra) || 0;
+    p.margenBruto += Number(r.MargenBruto) || 0; p.ganancia += Number(r.Ganancia) || 0;
+    p.filas.push(r._fila);
+  });
+  return orden.map(function (id) { return mapa[id]; }).sort(function (a, b) { return b.id - a.id; });
+}
+
+function pedido_(id) {
+  return pedidos_().filter(function (p) { return p.id === Number(id); })[0] || null;
+}
+
+function detallePedido_(id) {
+  var p = pedido_(id);
+  if (!p) return null;
+  var c = armarCosteo_(p.ventas, p.costoMP, p.manoObra, p.gastoFijo);
+  c.id = p.id; c.cliente = p.cliente; c.fecha = p.fecha; c.estado = p.estado;
+  c.items = p.items;
+  c.necesidades = sumarNecesidades_(p.items.map(function (it) { return producto_(it.producto) ? necesidades_(it.producto, it.cantidad) : []; }));
+  c.advertencias = [];
+  return c;
+}
+
+function cambiarEstadoPedido_(id, estado) {
+  var p = pedido_(id);
+  if (!p) throw new Error('No existe el pedido ' + id);
+  var e = normalizar_(estado).trim();
+  if (/produc|haciendo|fabric/.test(e)) e = 'en produccion';
+  else if (/list|termin/.test(e)) e = 'listo';
+  else if (/entreg|despach|envi/.test(e)) e = 'entregado';
+  else if (/pag|cobr/.test(e)) e = 'pagado';
+  else if (/cancel|anul/.test(e)) e = 'cancelado';
+  else if (/pend/.test(e)) e = 'pendiente';
+  p.filas.forEach(function (f) { actualizar_('Pedidos', f, { Estado: e }); });
+  return e;
+}
+
+/* ============================================================
+ *  10. OTRAS OPERACIONES
+ * ============================================================ */
+
+function eliminar_(tipo, nombre) {
+  if (tipo === 'producto') {
+    var p = producto_(nombre);
+    if (!p) throw new Error('No existe el producto ' + nombre);
+    borrarFilas_('Recetas', receta_(p.Nombre).map(function (r) { return r._fila; }));
+    borrarFilas_('Productos', [p._fila]);
+    return p.Nombre;
+  }
+  if (tipo === 'materia') {
+    var m = materia_(nombre);
+    if (!m) throw new Error('No existe la materia prima ' + nombre);
+    var lineas = leer_('Recetas').filter(function (r) { return clave_(r.MateriaPrima) === clave_(m.Nombre); });
+    borrarFilas_('Recetas', lineas.map(function (r) { return r._fila; }));
+    borrarFilas_('MateriasPrimas', [m._fila]);
+    return m.Nombre;
+  }
+  if (tipo === 'pedido') {
+    var ped = pedido_(nombre);
+    if (!ped) throw new Error('No existe el pedido ' + nombre);
+    borrarFilas_('Pedidos', ped.filas);
+    return ped.id;
+  }
+  if (tipo === 'bolsillo') {
+    var b = bolsillos_().filter(function (x) { return clave_(x.nombre) === clave_(nombre); })[0];
+    if (!b) throw new Error('No existe el bolsillo ' + nombre);
+    borrarFilas_('Bolsillos', [b._fila]);
+    return b.nombre;
+  }
+  throw new Error('Tipo desconocido');
+}
+
+function guardarConfig_(cfg, bolsillos) {
+  Object.keys(cfg).forEach(function (k) { setConfig_(k, cfg[k]); });
+  if (bolsillos && bolsillos.length) {
+    var actuales = leer_('Bolsillos');
+    borrarFilas_('Bolsillos', actuales.map(function (r) { return r._fila; }));
+    bolsillos.forEach(function (b) {
+      if (b.nombre) agregar_('Bolsillos', { Bolsillo: b.nombre, Porcentaje: Number(b.porcentaje) || 0, Descripcion: b.descripcion || '' });
+    });
+  }
+}
+
+function ponerBolsillo_(nombre, porcentaje) {
+  var b = bolsillos_().filter(function (x) { return clave_(x.nombre) === clave_(nombre); })[0];
+  var filas = leer_('Bolsillos');
+  var raw = filas.map(function (r) { return Number(r.Porcentaje) || 0; }).reduce(function (a, c) { return a + c; }, 0);
+  var valor = raw > 1.5 || !filas.length ? porcentaje : porcentaje / 100;
+  if (b) actualizar_('Bolsillos', b._fila, { Porcentaje: valor });
+  else agregar_('Bolsillos', { Bolsillo: capitalizar_(nombre), Porcentaje: valor, Descripcion: '' });
+  return b ? b.nombre : capitalizar_(nombre);
+}
+
+function registrarConversacion_(entrada, r) {
+  try { agregar_('Conversaciones', { Fecha: ahora_(), Usuario: String(entrada || ''), Asistente: r.texto, Intencion: r.intencion || '' }); }
+  catch (e) { /* sin registro */ }
+}
+
+function datos_() {
+  var cfg = config_();
+  var productos = leer_('Productos').map(function (p) {
+    var c = null;
+    try { c = costeoProducto_(p.Nombre, 1); } catch (e) { c = null; }
+    return {
+      nombre: p.Nombre, precio: Number(p.PrecioVenta) || 0, descripcion: p.Descripcion, manoObra: Number(p.ManoObra) || 0,
+      receta: receta_(p.Nombre).map(function (r) { return { materia: r.MateriaPrima, cantidad: Number(r.Cantidad), unidad: unidadNorm_(r.Unidad) }; }),
+      costeo: c && { costoMP: c.costoMPUnit, manoObra: c.manoObraUnit, costoTotal: c.costoTotalUnit, gastoFijo: c.gastoFijoUnit, precio: c.precioUnitario, precioSugerido: c.precioSugerido,
+        precioEsSugerido: c.precioEsSugerido, margenBrutoPct: c.margenBrutoPct, ganancia: c.ganancia, margenUtilidadPct: c.margenUtilidadPct }
+    };
+  });
+  var materias = leer_('MateriasPrimas').map(function (m) {
+    return { nombre: m.Nombre, unidad: unidadNorm_(m.Unidad), costo: Number(m.CostoUnitario) || 0,
+      stock: m.Stock === '' ? null : Number(m.Stock), notas: m.Notas };
+  });
+  var peds = pedidos_().map(function (p) { var q = JSON.parse(JSON.stringify(p)); delete q.filas; return q; });
+  var activos = peds.filter(function (p) { return p.estado !== 'cancelado'; });
+  var resumen = armarCosteo_(
+    activos.reduce(function (a, p) { return a + p.ventas; }, 0),
+    activos.reduce(function (a, p) { return a + p.costoMP; }, 0),
+    activos.reduce(function (a, p) { return a + p.manoObra; }, 0),
+    activos.reduce(function (a, p) { return a + p.gastoFijo; }, 0));
+  resumen.pedidos = activos.length;
+  resumen.velas = activos.reduce(function (a, p) { return a + p.items.reduce(function (b, it) { return b + it.cantidad; }, 0); }, 0);
+  return {
+    productos: productos, materias: materias, pedidos: peds,
+    bolsillos: bolsillos_().map(function (b) { return { nombre: b.nombre, pct: b.pct, descripcion: b.descripcion }; }),
+    config: {
+      GASTO_FIJO_PCT: gastoFijoPct_(),
+      MARGEN_OBJETIVO: pct_(cfg.MARGEN_OBJETIVO), NOMBRE_ASISTENTE: cfg.NOMBRE_ASISTENTE || 'Luz'
+    },
+    resumen: resumen, estados: ESTADOS
+  };
+}
+
+/* ============================================================
+ *  11. EL CEREBRO: INTERPRETAR LO QUE DICE EL USUARIO
+ * ============================================================ */
+
+function velasInterpretar(texto) {
+  var ctx = analizar_(texto);
+  var t = ' ' + ctx.t + ' ';
+  if (!ctx.t.trim()) return r_('No te escuché bien. ¿Me lo repites?', 'vacio');
+
+  var productos = leer_('Productos');
+  var materias = leer_('MateriasPrimas');
+  var hp = buscarEnTexto_(ctx, productos, 'Nombre');
+  var hm = buscarEnTexto_(ctx, materias, 'Nombre');
+
+  var esPregunta = /\?/.test(ctx.crudo) ||
+    /\b(cuanto|cuanta|cuantos|cuantas|cual|cuales|dime|dame|muestrame|muestra|recuerdame|sabes|se me olvido|que lleva|que necesita|que tiene|que materiales|que ingredientes|que se necesita|que necesito)\b/.test(t) || /^\s*como\b/.test(ctx.t);
+  var VERBO_CREAR = /\b(agrega|agregar|agregame|agregue|anade|anadir|adiciona|adicionar|crea|crear|creame|registra|registrar|registre|ingresa|ingresar|nueva|nuevo|guarda|guardar|mete|anota|anotar|apunta|pon|suma)\b/;
+  var VERBO_BORRAR = /\b(elimina|eliminar|borra|borrar|quita|quitar|remueve|remover|saca|sacar|suprime)\b/;
+
+  // --- Ayuda y saludos ---
+  if (/\b(ayuda|que puedes hacer|que sabes hacer|como funciona|que haces|instrucciones|comandos)\b/.test(t)) return ayuda_();
+  if (/^\s*(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|que mas|quiubo|alo)\b/.test(ctx.t) && ctx.tokens.length <= 5) {
+    var nom = config_().NOMBRE_ASISTENTE || 'Luz';
+    return r_('¡Hola! Soy ' + nom + ', tu asistente del taller de velas. Puedes decirme cosas como "el perrito lleva 20 gramos de cera", ' +
+      '"¿cuánta cera necesito para 50 perritos?" o "registra un pedido de 20 perritos para Ana".', 'saludo');
+  }
+  if (/^\s*(gracias|muchas gracias|listo|ok|vale|perfecto|super|genial)\b/.test(ctx.t) && ctx.tokens.length <= 4) {
+    return r_('¡Con gusto! Aquí estoy cuando me necesites.', 'gracias');
+  }
+
+  // --- Pedidos ---
+  if (/\b(pedidos?|ordene?s?|encargos?)\b/.test(t)) {
+    var rp = intentPedidos_(ctx, t, hp, esPregunta, VERBO_CREAR, VERBO_BORRAR);
+    if (rp) return rp;
+  }
+
+  // --- Mano de obra ---
+  if (/\bmano de obra\b/.test(t) && !/\b(lleva|llevan|llevara|va a llevar|contiene|se hace con)\b/.test(t)) {
+    var rmo = intentManoObra_(ctx, t, hp, esPregunta);
+    if (rmo) return rmo;
+  }
+
+  // --- Eliminar ---
+  if (VERBO_BORRAR.test(t)) {
+    var rb = intentBorrar_(ctx, t, hp, hm);
+    if (rb) return rb;
+  }
+
+  // --- Agregar materia prima ---
+  if (/\bmaterias? primas?\b/.test(t) && (VERBO_CREAR.test(t) || /\bhay una\b/.test(t)) && !esPregunta) {
+    return intentNuevaMateria_(ctx);
+  }
+
+  // --- Agregar producto ---
+  if (/\bproductos?\b/.test(t) && VERBO_CREAR.test(t) && !/\b(que|cuales) productos\b/.test(t)) {
+    return intentNuevoProducto_(ctx);
+  }
+
+  // --- Bolsillos y configuración de costeo ---
+  if (/\bbolsillos?\b/.test(t) || /\b(reinversion|ahorro|imprevistos|prestamo|intereses)\b.*\b\d+\s*(%|por ciento)/.test(t)) {
+    var rbol = intentBolsillos_(ctx, t, esPregunta);
+    if (rbol) return rbol;
+  }
+  if (/\bgastos? fijos?\b|\bmargen objetivo\b|\bmargen (que )?(quiero|deseado|esperado|buscado)\b/.test(t)) {
+    var rcfg = intentConfig_(ctx, t, esPregunta);
+    if (rcfg) return rcfg;
+  }
+
+  // --- Inventario ---
+  if (/\b(inventario|stock|existencias?|bodega)\b/.test(t) || (hm.length && /\b(compre|compramos|me llegaron|llegaron|llego|entraron)\b/.test(t))) {
+    var rinv = intentInventario_(ctx, t, hm, esPregunta);
+    if (rinv) return rinv;
+  }
+
+  // --- Definir receta: "el perrito lleva 20 gramos de cera y 1 pabilo" ---
+  var mVerbo = t.match(/\b(va a llevar|van a llevar|llevara|llevaran|lleva|llevan|necesita|necesitan|se hace con|se hacen con|contiene|usa|utiliza|tiene|requiere)\b/);
+  if (mVerbo && !esPregunta) {
+    var desde = t.indexOf(mVerbo[0]) - 1 + mVerbo[0].length;
+    if (/\d/.test(t.slice(desde))) {
+      var rr = intentReceta_(ctx, t, hp, mVerbo, desde);
+      if (rr) return rr;
+    }
+  }
+
+  // --- Precio de venta / costo de materia prima ---
+  var mPrecio = /\b(vale|valen|cuesta|cuestan|precio|se vende|se venden|lo vendo|la vendo|los vendo|las vendo|vendo|costo|cuestan|a)\b/.test(t) && /\d/.test(t);
+  if (mPrecio && !esPregunta) {
+    var rprecio = intentPrecio_(ctx, t, hp, hm);
+    if (rprecio) return rprecio;
+  }
+
+  // --- Listas ---
+  if (/\b(productos)\b/.test(t) && !hp.length) return listaProductos_();
+  if (/\bmaterias? primas?\b|\b(materiales|insumos)\b/.test(t) && !hp.length && !hm.length) return listaMaterias_();
+
+  // --- Producto mencionado: costeo o necesidades ---
+  if (hp.length) {
+    var items = itemsDe_(ctx, hp);
+    var esCosteo = /\b(costeo|costear|costo|costos|cuesta|cuestan|vale|valen|me sale|sale en|ganancia|ganancias|gano|ganaria|ganar|utilidad|margen|rentable|rentabilidad|precio|vender|vendo|bolsillos?|plata|dinero|invertir)\b/.test(t);
+    if (esCosteo) return respuestaCosteo_(items);
+    return respuestaNecesidades_(ctx, items, materias, hm);
+  }
+
+  // --- Sólo materia prima mencionada ---
+  if (hm.length) {
+    var m = hm[0].ent;
+    var usos = leer_('Recetas').filter(function (r) { return clave_(r.MateriaPrima) === clave_(m.Nombre); });
+    var tx = m.Nombre + ' cuesta ' + fmtPesos_(m.CostoUnitario) + ' por ' + (NOMBRE_UNIDAD[unidadNorm_(m.Unidad)] || [m.Unidad])[0] + '.';
+    if (m.Stock !== '' && m.Stock !== null) tx += ' Tienes ' + fmtCant_(Number(m.Stock), m.Unidad, m.Nombre) + ' en inventario.';
+    tx += usos.length ? ' Se usa en: ' + usos.map(function (u) { return u.Producto + ' (' + fmtNum_(u.Cantidad) + ' ' + u.Unidad + ')'; }).join(', ') + '.'
+      : ' Todavía no está en ninguna receta.';
+    return r_(tx, 'consulta_materia', { tipo: 'materia', materia: m.Nombre, unidad: unidadNorm_(m.Unidad), costo: Number(m.CostoUnitario) || 0, stock: m.Stock, usos: usos.map(function (u) { return { producto: u.Producto, cantidad: u.Cantidad, unidad: u.Unidad }; }) });
+  }
+
+  // --- Producto desconocido en pregunta ---
+  if (esPregunta && productos.length === 0) {
+    return r_('Todavía no tengo productos registrados. Empieza diciendo, por ejemplo: "agrega el producto perrito" o "el perrito lleva 20 gramos de cera y 1 pabilo".', 'sin_datos');
+  }
+
+  return r_('Mmm, no te entendí. Prueba con: "el perrito lleva 20 gramos de cera", "¿cuánta cera necesito para 30 perritos?", ' +
+    '"registra un pedido de 20 perritos", "costeo del perrito" o di "ayuda".', 'desconocido');
+}
+
+function r_(texto, intencion, tarjeta, cambio) {
+  return { texto: texto, intencion: intencion, tarjeta: tarjeta || null, cambio: !!cambio };
+}
+
+function ayuda_() {
+  var ej = [
+    'Agrega la materia prima cera de soya en gramos a 30 pesos el gramo',
+    'Agrega el producto perrito con precio de 18 mil',
+    'El perrito lleva 120 gramos de cera, 1 pabilo y 6 mililitros de esencia',
+    '¿Cuánta cera lleva el perrito?',
+    '¿Qué necesito para 50 perritos?',
+    'Registra un pedido de 20 perritos y 10 velas en frasco para Ana',
+    'Costeo del pedido 3 · ¿Cuánto gano con 40 perritos?',
+    'La mano de obra del perrito es 2.500 · El gasto fijo es 30 por ciento',
+    'Pon el bolsillo de reinversión en 30 por ciento',
+    'Tengo 5 kilos de cera en inventario · Marca el pedido 2 como entregado'
+  ];
+  return r_('Te ayudo a llevar las recetas, pedidos y costos de tus velas. Algunas cosas que puedes decirme: ' + ej.join(' · '), 'ayuda',
+    { tipo: 'lista', titulo: 'Cosas que puedes decirme', filas: ej });
+}
+
+/* ----- Intenciones ----- */
+
+function textoNecesidades_(nec, conCosto) {
+  return nec.map(function (n) {
+    var s = fmtCant_(n.total, n.unidad, n.materia);
+    if (conCosto && n.costo) s += ' (' + fmtPesos_(n.costo) + ')';
+    return s;
+  });
+}
+
+function unirLista_(arr) {
+  if (arr.length <= 1) return arr.join('');
+  return arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1];
+}
+
+function respuestaNecesidades_(ctx, items, materias, hm) {
+  // ¿preguntó por una materia concreta? ("cuánta cera...")
+  var excl = {};
+  buscarEnTexto_(ctx, leer_('Productos'), 'Nombre').forEach(function (h) { for (var q = h.t0; q <= h.t1; q++) excl[q] = 1; });
+  var pedidas = hm.map(function (h) { return h.ent; });
+  if (!pedidas.length) pedidas = buscarParcial_(ctx, materias, 'Nombre', excl);
+
+  var partesTexto = [], tarjetaItems = [];
+  items.forEach(function (it) {
+    var cant = it.cantidad || 1;
+    var nec = necesidades_(it.producto, cant);
+    if (!nec.length) {
+      partesTexto.push('El producto ' + it.producto + ' todavía no tiene receta. Dime por ejemplo: "el ' + it.producto.toLowerCase() + ' lleva 20 gramos de cera y 1 pabilo".');
+      return;
+    }
+    var filtro = nec;
+    if (pedidas.length) {
+      var claves = pedidas.map(function (m) { return clave_(m.Nombre); });
+      filtro = nec.filter(function (n) { return claves.indexOf(clave_(n.materia)) >= 0; });
+      if (!filtro.length) {
+        partesTexto.push('El producto ' + it.producto + ' no lleva ' + unirLista_(pedidas.map(function (m) { return m.Nombre.toLowerCase(); })) + '.');
+        return;
+      }
+    }
+    var lista = textoNecesidades_(filtro, false);
+    var sujeto = cant === 1 ? 'Para el producto ' + it.producto : 'Para ' + fmtNum_(cant) + ' ' + plural_(it.producto, cant).toLowerCase();
+    var s = sujeto + ' se ' + (filtro.length === 1 && filtro[0].total === 1 ? 'necesita ' : 'necesitan ') + unirLista_(lista) + '.';
+    if (cant !== 1 && filtro.length === 1) s += ' Eso es ' + fmtCant_(filtro[0].porUnidad, filtro[0].unidad, filtro[0].materia) + ' por vela.';
+    partesTexto.push(s);
+    tarjetaItems.push({ producto: it.producto, cantidad: cant, necesidades: filtro });
+  });
+  var tx = partesTexto.join(' ');
+  var total = sumarNecesidades_(tarjetaItems.map(function (x) { return x.necesidades; }));
+  var faltan = total.filter(function (n) { return n.faltante; });
+  if (faltan.length && items.some(function (i) { return i.cantidad > 1; })) {
+    tx += ' Según el inventario te faltan ' + unirLista_(faltan.map(function (n) { return fmtCant_(n.faltante, n.unidad, n.materia); })) + '.';
+  }
+  return r_(tx, 'necesidades', { tipo: 'necesidades', items: tarjetaItems, total: total });
+}
+
+function respuestaCosteo_(items) {
+  items = items.map(function (i) { return { producto: i.producto, cantidad: i.cantidad || 1 }; });
+  var c = costeoItems_(items);
+  var desc = items.map(function (i) { return fmtNum_(i.cantidad) + ' ' + plural_(i.producto, i.cantidad).toLowerCase(); }).join(' y ');
+  var tx;
+  if (items.length === 1 && items[0].cantidad === 1) {
+    var u = costeoProducto_(items[0].producto, 1);
+    tx = 'Costeo por unidad de ' + u.producto + ': materia prima ' + fmtPesos_(u.costoMPUnit) + ', mano de obra ' + fmtPesos_(u.manoObraUnit) +
+      ', costo de producción ' + fmtPesos_(u.costoProduccionUnit) + ', gasto fijo ' + fmtPesos_(u.gastoFijoUnit) + ' (' + fmtPct_(u.gastoFijoPct) + ')' +
+      ', costo total ' + fmtPesos_(u.costoTotalUnit) + '. Precio de venta ' + fmtPesos_(u.precioUnitario) + (u.precioEsSugerido ? ' (sugerido)' : '') +
+      ', margen bruto ' + fmtPct_(u.margenBrutoPct) + ', ganancia ' + fmtPesos_(u.ganancia) + ' por vela, margen de utilidad ' + fmtPct_(u.margenUtilidadPct) + '.';
+    if (!u.precioEsSugerido) tx += ' El precio sugerido para tu margen objetivo es ' + fmtPesos_(u.precioSugerido) + '.';
+  } else {
+    tx = 'Para ' + desc + ': vendes ' + fmtPesos_(c.ventas) + ', la materia prima cuesta ' + fmtPesos_(c.costoMP) + ', mano de obra ' + fmtPesos_(c.manoObra) + ', gastos fijos ' + fmtPesos_(c.gastoFijo) +
+      '. Margen bruto ' + fmtPesos_(c.margenBruto) + ' (' + fmtPct_(c.margenBrutoPct) + ') y ganancia ' + fmtPesos_(c.ganancia) + ' (' + fmtPct_(c.margenUtilidadPct) + ').';
+  }
+  if (c.ganancia > 0 && c.bolsillos.length) {
+    tx += ' Repartido en bolsillos: ' + unirLista_(c.bolsillos.map(function (b) { return b.nombre + ' ' + fmtPesos_(b.valor); })) + '.';
+  } else if (c.ganancia <= 0) {
+    tx += ' ¡Ojo! Con ese precio no queda ganancia.';
+  }
+  if (c.advertencias.length) tx += ' Nota: ' + c.advertencias.join(' ');
+  c.tipo = 'costeo';
+  c.titulo = 'Costeo · ' + desc;
+  return r_(tx, 'costeo', c);
+}
+
+function intentPedidos_(ctx, t, hp, esPregunta, VERBO_CREAR, VERBO_BORRAR) {
+  var mId = t.match(/\b(?:pedido|orden|encargo)\s+(?:numero |no |nro |n )?(\d+)\b/);
+  var id = mId ? Number(mId[1]) : null;
+  if (id && !pedido_(id)) id = null;
+
+  // borrar pedido
+  if (id && VERBO_BORRAR.test(t) && !/\b(como|marca)\b/.test(t)) {
+    eliminar_('pedido', id);
+    return r_('Listo, eliminé el pedido ' + id + '.', 'borrar_pedido', null, true);
+  }
+  // cambiar estado
+  var mEstado = t.match(/\b(pendiente|en produccion|produciendo|haciendo|listo|terminado|entregado|despachado|enviado|pagado|cobrado|cancelado|anulado)\b/);
+  if (id && mEstado && !esPregunta) {
+    var e = cambiarEstadoPedido_(id, mEstado[1]);
+    return r_('Hecho, el pedido ' + id + ' quedó como "' + e + '".', 'estado_pedido', null, true);
+  }
+  // consultar pedido por número
+  if (id) {
+    var d = detallePedido_(id);
+    var desc = d.items.map(function (it) { return fmtNum_(it.cantidad) + ' ' + plural_(it.producto, it.cantidad).toLowerCase(); }).join(' y ');
+    var tx = 'El pedido ' + id + (d.cliente ? ' de ' + d.cliente : '') + ' (' + d.estado + ') es de ' + desc + '. ';
+    if (/\b(costeo|costo|ganancia|gano|margen|utilidad|bolsillo|plata|dinero)\b/.test(t)) {
+      tx += 'Venta ' + fmtPesos_(d.ventas) + ', materia prima ' + fmtPesos_(d.costoMP) + ', mano de obra ' + fmtPesos_(d.manoObra) + ', gasto fijo ' + fmtPesos_(d.gastoFijo) +
+        ', margen bruto ' + fmtPct_(d.margenBrutoPct) + ', ganancia ' + fmtPesos_(d.ganancia) + '. Bolsillos: ' +
+        unirLista_(d.bolsillos.map(function (b) { return b.nombre + ' ' + fmtPesos_(b.valor); })) + '.';
+    } else {
+      tx += 'Necesitas ' + unirLista_(textoNecesidades_(d.necesidades, false)) + '. Ganancia estimada ' + fmtPesos_(d.ganancia) + '.';
+    }
+    d.tipo = 'pedido';
+    return r_(tx, 'consulta_pedido', d);
+  }
+
+  // registrar / calcular pedido con productos
+  var items = itemsDe_(ctx, hp);
+  var registrar = (VERBO_CREAR.test(t) || /\b(me (sale|salio|salieron|llego|llegaron|pidieron|encargaron)|tengo un|tengo otro|hay un|salio un|llego un|entro un)\b/.test(t)) &&
+    !/\b(cuanto|cuanta|cuantos|cuantas)\b.*\b(si|para)\b.*\bpedido\b(?!.*\b(registra|anota|guarda)\b)/.test(t);
+  if (/^\s*(cuanto|cuanta|cuantos|cuantas|que)\b/.test(ctx.t) && !/\b(registra|anota|guarda|me sale|me salio)\b/.test(t)) registrar = false;
+
+  if (items.length) {
+    var sinCant = items.filter(function (i) { return !i.cantidad; });
+    if (sinCant.length) {
+      return r_('¿Cuántas unidades de ' + unirLista_(sinCant.map(function (i) { return i.producto; })) + ' lleva el pedido?', 'pedido_falta_cantidad');
+    }
+    var cliente = '';
+    var mCli = ctx.orig.match(/\b(?:para|cliente|a nombre de|de parte de)\s+(?:el cliente |la cliente |la señora |el señor |don |doña )?([A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?)\s*[.?!]?\s*$/);
+    if (mCli && !/^\d/.test(mCli[1])) {
+      var candidato = mCli[1];
+      var esProd = buscarEnTexto_(analizar_(candidato), leer_('Productos'), 'Nombre').length > 0;
+      if (!esProd && !/^(el|la|los|las|un|una|cuanto|que|mi|este|ese)$/i.test(candidato)) cliente = capitalizar_(candidato);
+    }
+    var desc2 = items.map(function (it) { return fmtNum_(it.cantidad) + ' ' + plural_(it.producto, it.cantidad).toLowerCase(); }).join(' y ');
+    var c;
+    var txt;
+    if (registrar) {
+      c = registrarPedido_(cliente, items);
+      txt = 'Listo, registré el pedido ' + c.id + (cliente ? ' para ' + cliente : '') + ': ' + desc2 + '. ';
+    } else {
+      c = costeoItems_(items);
+      txt = 'Para un pedido de ' + desc2 + ' ';
+    }
+    txt += (registrar ? 'Vas a necesitar ' : 'necesitas ') + unirLista_(textoNecesidades_(c.necesidades, false)) + '. ';
+    txt += 'Venta ' + fmtPesos_(c.ventas) + ', costo de materia prima ' + fmtPesos_(c.costoMP) + ', ganancia estimada ' + fmtPesos_(c.ganancia) + '.';
+    var falt = c.necesidades.filter(function (n) { return n.faltante; });
+    if (falt.length) txt += ' Te faltan en inventario: ' + unirLista_(falt.map(function (n) { return fmtCant_(n.faltante, n.unidad, n.materia); })) + '.';
+    if (!registrar) txt += ' Si quieres que lo guarde, dime "registra el pedido".';
+    c.tipo = 'pedido';
+    c.registrado = registrar;
+    c.titulo = registrar ? 'Pedido #' + c.id : 'Simulación de pedido';
+    return r_(txt, registrar ? 'registrar_pedido' : 'simular_pedido', c, registrar);
+  }
+
+  // "registra el pedido" justo después de simular: no tenemos memoria entre mensajes → pedir detalle
+  if (registrar && !items.length) {
+    return r_('¿De qué productos y cuántas unidades es el pedido? Por ejemplo: "registra un pedido de 20 perritos para Ana".', 'pedido_sin_items');
+  }
+
+  // listar pedidos
+  var lista = pedidos_();
+  var filtroEstado = t.match(/\b(pendientes?|en produccion|listos?|entregados?|pagados?|cancelados?)\b/);
+  if (filtroEstado) {
+    var fe = singular_(filtroEstado[1]);
+    lista = lista.filter(function (p) { return p.estado.indexOf(fe.replace(/s$/, '')) === 0; });
+  } else if (!/\b(todos)\b/.test(t)) {
+    lista = lista.filter(function (p) { return p.estado !== 'cancelado' && p.estado !== 'pagado' && p.estado !== 'entregado'; });
+  }
+  if (!lista.length) return r_('No hay pedidos ' + (filtroEstado ? filtroEstado[1] : 'activos') + ' por ahora.', 'lista_pedidos');
+  var filas = lista.slice(0, 15).map(function (p) {
+    return 'Pedido ' + p.id + (p.cliente ? ' · ' + p.cliente : '') + ' · ' +
+      p.items.map(function (it) { return it.cantidad + ' ' + it.producto; }).join(', ') + ' · ' + p.estado + ' · ' + fmtPesos_(p.ventas);
+  });
+  var etq = filtroEstado ? filtroEstado[1] : 'activos';
+  if (lista.length === 1) etq = etq.replace(/s$/, '');
+  else if (!/s$/.test(etq)) etq += 's';
+  return r_('Tienes ' + lista.length + ' pedido' + (lista.length === 1 ? ' ' : 's ') + etq + ': ' +
+    lista.slice(0, 5).map(function (p) { return 'el ' + p.id + (p.cliente ? ' de ' + p.cliente : '') + ' (' + p.estado + ')'; }).join(', ') + '.',
+    'lista_pedidos', { tipo: 'lista', titulo: 'Pedidos', filas: filas });
+}
+
+function intentBorrar_(ctx, t, hp, hm) {
+  // quitar ingrediente de una receta: "quita la cera del perrito"
+  if (hp.length && (hm.length || /\breceta\b/.test(t))) {
+    var prod = hp[0].ent;
+    var mats = hm.length ? hm.map(function (h) { return h.ent; }) : [];
+    if (!mats.length) return null;
+    var lineas = receta_(prod.Nombre).filter(function (r) {
+      return mats.some(function (m) { return clave_(m.Nombre) === clave_(r.MateriaPrima); });
+    });
+    if (!lineas.length) return r_('El ' + prod.Nombre + ' no lleva ' + mats[0].Nombre.toLowerCase() + '.', 'borrar_ingrediente');
+    borrarFilas_('Recetas', lineas.map(function (r) { return r._fila; }));
+    return r_('Listo, le quité ' + unirLista_(lineas.map(function (l) { return l.MateriaPrima.toLowerCase(); })) + ' a la receta del ' + prod.Nombre + '.', 'borrar_ingrediente', null, true);
+  }
+  if (/\bproducto\b/.test(t) || (hp.length && !hm.length)) {
+    if (!hp.length) return r_('¿Qué producto quieres eliminar? No lo encontré.', 'borrar_producto');
+    var n = eliminar_('producto', hp[0].ent.Nombre);
+    return r_('Eliminé el producto ' + n + ' y su receta.', 'borrar_producto', null, true);
+  }
+  if (/\bmateria prima\b/.test(t) || hm.length) {
+    if (!hm.length) return r_('¿Qué materia prima quieres eliminar? No la encontré.', 'borrar_materia');
+    var nm = eliminar_('materia', hm[0].ent.Nombre);
+    return r_('Eliminé la materia prima ' + nm + ' (y la quité de las recetas).', 'borrar_materia', null, true);
+  }
+  if (/\bbolsillo\b/.test(t)) {
+    var b = bolsillos_().filter(function (x) { return buscarParcial_(ctx, [{ n: x.nombre }], 'n').length; })[0];
+    if (!b) return r_('¿Qué bolsillo quieres quitar?', 'borrar_bolsillo');
+    eliminar_('bolsillo', b.nombre);
+    return r_('Quité el bolsillo ' + b.nombre + '. Revisa que los porcentajes sumen 100%.', 'borrar_bolsillo', null, true);
+  }
+  return null;
+}
+
+var CORTE_NOMBRE = /\s(?:que|con|a|al|en|por|cuesta|cuestan|vale|valen|precio|de precio|se mide|medid[oa]|lleva|llevan|va a llevar|y|costo|unidad de medida)\s|\s\d/;
+
+function cortarNombre_(ctx, desde) {
+  var resto = ' ' + ctx.t.slice(desde) + ' ';
+  var m = resto.match(CORTE_NOMBRE);
+  var fin = m ? m.index : resto.length;
+  var nombreOrig = ctx.orig.slice(desde, desde + Math.max(0, fin - 1));
+  return { nombre: limpiarNombre_(nombreOrig), fin: desde + Math.max(0, fin - 1) };
+}
+
+function buscarUnidadEnTexto_(tn) {
+  var palabras = tn.split(/\s+/);
+  for (var i = 0; i < palabras.length; i++) {
+    var resto = palabras.slice(i).join(' ');
+    if (/^(g|l|m)$/.test(palabras[i]) && !(i > 0 && /\d$/.test(palabras[i - 1]))) continue;
+    var u = leerUnidad_(resto);
+    if (u) return u.unidad;
+  }
+  return '';
+}
+
+function buscarPrecio_(tn) {
+  var m = tn.match(/\b(?:a|cuesta|cuestan|vale|valen|precio(?: de| es)?|costo(?: de| es)?|en)\s+(\d+(?:\.\d+)?)\b(?!\s*(?:%|gramos?|g|kg|kilos?|ml|litros?|gotas?|unidades?))/);
+  if (m) return Number(m[1]);
+  m = tn.match(/\b(\d+(?:\.\d+)?)\s+pesos\b/);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+function intentNuevaMateria_(ctx) {
+  var m = ctx.t.match(/\bmaterias? primas?\b/);
+  var desde = m.index + m[0].length;
+  var corte = cortarNombre_(ctx, desde);
+  if (!corte.nombre) return r_('¿Cómo se llama la materia prima? Por ejemplo: "agrega la materia prima cera de soya en gramos a 30 pesos".', 'nueva_materia');
+  var resto = ctx.t.slice(corte.fin);
+  var unidad = buscarUnidadEnTexto_(resto);
+  var costo = buscarPrecio_(resto);
+  // "a 30.000 el kilo" -> pasar a costo por gramo
+  var mPor = resto.match(/\b(?:el|la|por|cada)\s+(kilo|kilogramo|litro|libra|gramo|mililitro|unidad|metro|onza)s?\b/);
+  var nota = '';
+  if (mPor && costo !== null) {
+    var uPor = unidadNorm_(mPor[1]);
+    if (!unidad) unidad = uPor === 'kg' ? 'g' : uPor === 'l' ? 'ml' : uPor;
+    var conv = convertir_(1, unidad, uPor);
+    if (conv.ok && conv.valor !== 1) { costo = costo * conv.valor; nota = ' (' + fmtPesos_(Number(buscarPrecio_(resto))) + ' por ' + mPor[1] + ')'; }
+  }
+  var res = guardarMateria_({ Nombre: corte.nombre, Unidad: unidad || undefined, CostoUnitario: costo === null ? undefined : costo });
+  var mat = materia_(res.nombre);
+  var un = NOMBRE_UNIDAD[unidadNorm_(mat.Unidad)] ? NOMBRE_UNIDAD[unidadNorm_(mat.Unidad)][0] : mat.Unidad;
+  var tx = (res.nueva ? 'Listo, agregué la materia prima ' : 'Actualicé la materia prima ') + mat.Nombre + ', medida en ' +
+    (NOMBRE_UNIDAD[unidadNorm_(mat.Unidad)] ? NOMBRE_UNIDAD[unidadNorm_(mat.Unidad)][1] : mat.Unidad) + '.';
+  if (Number(mat.CostoUnitario)) tx += ' Costo: ' + fmtPesos_(mat.CostoUnitario) + ' por ' + un + nota + '.';
+  else tx += ' Cuando sepas el costo dime, por ejemplo: "la ' + mat.Nombre.toLowerCase() + ' cuesta 30 pesos el ' + un + '".';
+  return r_(tx, 'nueva_materia', { tipo: 'materia', materia: mat.Nombre, unidad: unidadNorm_(mat.Unidad), costo: Number(mat.CostoUnitario) || 0 }, true);
+}
+
+function intentNuevoProducto_(ctx) {
+  var m = ctx.t.match(/\bproductos?\b/);
+  var desde = m.index + m[0].length;
+  var corte = cortarNombre_(ctx, desde);
+  if (!corte.nombre) return r_('¿Cómo se llama el producto? Por ejemplo: "agrega el producto perrito".', 'nuevo_producto');
+  var resto = ctx.t.slice(corte.fin);
+  var mLleva = resto.match(/\b(va a llevar|lleva|llevara|necesita|se hace con|contiene)\b|\bcon (?=\d)/);
+  var parteReceta = '';
+  var restoPrecio = resto;
+  if (mLleva) {
+    parteReceta = ctx.orig.slice(corte.fin + mLleva.index + mLleva[0].length);
+    restoPrecio = resto.slice(0, mLleva.index);
+  }
+  var precio = buscarPrecio_(restoPrecio);
+  var res = guardarProducto_({ Nombre: corte.nombre, PrecioVenta: precio === null ? undefined : precio });
+  var tx = (res.nuevo ? 'Listo, creé el producto ' : 'El producto ya existía; lo actualicé: ') + res.nombre + (precio ? ' con precio de venta ' + fmtPesos_(precio) : '') + '.';
+  var tarjeta = null;
+  if (parteReceta) {
+    var ings = parsearIngredientes_(parteReceta);
+    if (ings.length) {
+      var hechos = ings.map(function (i) { return ponerIngrediente_(res.nombre, i.materia, i.cantidad, i.unidad); });
+      tx += ' Lleva ' + unirLista_(hechos.map(function (h) { return fmtCant_(h.cantidad, h.unidad, h.materia); })) + '.';
+      var nuevas = hechos.filter(function (h) { return h.creada; });
+      if (nuevas.length) tx += ' Creé las materias primas ' + unirLista_(nuevas.map(function (h) { return h.materia; })) + '; recuerda decirme su costo.';
+      tarjeta = tarjetaReceta_(res.nombre);
+    }
+  }
+  if (!tarjeta) tx += ' Ahora dime qué lleva, por ejemplo: "el ' + res.nombre.toLowerCase() + ' lleva 20 gramos de cera y 1 pabilo".';
+  return r_(tx, 'nuevo_producto', tarjeta, true);
+}
+
+function tarjetaReceta_(nombreProducto) {
+  return { tipo: 'necesidades', items: [{ producto: nombreProducto, cantidad: 1, necesidades: necesidades_(nombreProducto, 1) }] };
+}
+
+/** "20 gramos de cera de soya, 1 pabilo y 5 gotas de esencia" */
+function parsearIngredientes_(textoOrig) {
+  var partes = String(textoOrig).split(/\s*(?:,|;|\s+y\s+|\s+e\s+|\s+mas\s+|\s+más\s+|\s+ademas\s+|\s+además\s+|\s+tambien\s+|\s+también\s+)\s*/i);
+  var res = [];
+  partes.forEach(function (p) {
+    p = p.trim();
+    if (!p) return;
+    var tn = normalizar_(p);
+    var m = tn.match(/^(?:de\s+|con\s+|unos\s+|unas\s+)?(\d+(?:\.\d+)?)\s*/);
+    if (!m) return;
+    var cant = Number(m[1]);
+    var pos = m[0].length;
+    var u = leerUnidad_(tn.slice(pos));
+    var unidad = '';
+    if (u) { unidad = u.unidad; pos += u.largo; }
+    var rest = tn.slice(pos);
+    var md = rest.match(/^\s*(?:de|del)\s+/);
+    if (md) pos += md[0].length;
+    var nombre = p.slice(pos).replace(/\s+(?:por vela|por unidad|cada una?|cada vela|para cada una?)\b.*$/i, '');
+    nombre = limpiarNombre_(nombre.replace(/[.?!]+$/, ''));
+    if (!nombre) return;
+    if (!unidad && cant !== 1) {
+      // "2 frascos de vidrio" -> "Frasco de vidrio"
+      var palabras = nombre.split(' ');
+      var w = palabras[0], wn = normalizar_(w), s = singular_(wn);
+      if (s !== wn) palabras[0] = /ces$/.test(wn) ? w.slice(0, -3) + 'z' : w.slice(0, s.length);
+      nombre = palabras.join(' ');
+    }
+    // si existe una materia parecida, usar su nombre
+    var exacta = materia_(nombre);
+    if (!exacta) {
+      var parciales = buscarParcial_(analizar_(nombre), leer_('MateriasPrimas'), 'Nombre');
+      if (parciales.length === 1 && clave_(nombre).split(' ').length === 1) nombre = parciales[0].Nombre;
+    } else nombre = exacta.Nombre;
+    res.push({ cantidad: cant, unidad: unidad, materia: nombre });
+  });
+  return res;
+}
+
+function intentReceta_(ctx, t, hp, mVerbo, desde) {
+  var nombreProd;
+  var idxVerbo = t.indexOf(mVerbo[0]) - 1;
+  var antes = hp.filter(function (h) { return h.fin <= idxVerbo + 1; });
+  if (antes.length) nombreProd = antes[antes.length - 1].ent.Nombre;
+  else {
+    // producto nuevo: "el gatito lleva ..."
+    var crudo = ctx.orig.slice(0, idxVerbo).replace(/^(?:y\s+)?(?:ahora\s+)?(?:la vela (?:de|del)\s+|el producto\s+|la vela\s+)?/i, '');
+    crudo = crudo.replace(/\b(?:cada|una|un)\s*$/i, '').replace(/\b1\s*$/, '').trim();
+    nombreProd = limpiarNombre_(crudo);
+    if (!nombreProd || nombreProd.split(' ').length > 5 || /\d/.test(nombreProd)) return null;
+  }
+  var ings = parsearIngredientes_(ctx.orig.slice(desde));
+  var mo = ings.filter(function (i) { return clave_(i.materia) === 'mano obra'; })[0];
+  ings = ings.filter(function (i) { return clave_(i.materia) !== 'mano obra'; });
+  if (!ings.length && !mo) return null;
+  var nuevo = false;
+  if (!producto_(nombreProd)) { guardarProducto_({ Nombre: nombreProd }); nuevo = true; nombreProd = producto_(nombreProd).Nombre; }
+  var hechos = ings.map(function (i) { return ponerIngrediente_(nombreProd, i.materia, i.cantidad, i.unidad); });
+  var tx = (nuevo ? 'Creé el producto ' + nombreProd + '. ' : 'Listo. ');
+  if (hechos.length) tx += 'El ' + nombreProd + ' lleva ' + unirLista_(hechos.map(function (h) { return fmtCant_(h.cantidad, h.unidad, h.materia); })) + '.';
+  if (mo) { guardarProducto_({ Nombre: nombreProd, ManoObra: mo.cantidad }); tx += ' Mano de obra: ' + fmtPesos_(mo.cantidad) + ' por vela.'; }
+  var nuevas = hechos.filter(function (h) { return h.creada; });
+  if (nuevas.length) tx += ' Agregué ' + unirLista_(nuevas.map(function (h) { return h.materia.toLowerCase(); })) + ' como materia' + (nuevas.length > 1 ? 's primas nuevas' : ' prima nueva') + '; dime su costo cuando lo tengas.';
+  var resto = receta_(nombreProd).length - hechos.length;
+  if (resto > 0) tx += ' La receta ya tenía otros ' + resto + ' ingrediente' + (resto > 1 ? 's' : '') + ' que se mantienen.';
+  return r_(tx, 'receta', tarjetaReceta_(nombreProd), true);
+}
+
+function intentPrecio_(ctx, t, hp, hm) {
+  var precio = buscarPrecio_(t);
+  if (precio === null) {
+    var nums = ctx.tokens.filter(function (tk) { return esNumero_(tk.w); });
+    if (nums.length === 1) precio = Number(nums[0].w); else return null;
+  }
+  // ¿materia o producto? lo que esté antes del verbo
+  var mv = t.match(/\b(vale|valen|cuesta|cuestan|precio|se vende|se venden|vendo|costo|a)\b/);
+  var pos = mv ? mv.index : t.length;
+  var mat = hm.filter(function (h) { return h.ini < pos; })[0] || (hp.length ? null : hm[0]);
+  var prod = hp.filter(function (h) { return h.ini < pos; })[0] || (hm.length ? null : hp[0]);
+  if (/\b(vendo|se vende|se venden|precio de venta|lo vendo|la vendo)\b/.test(t) && hp.length) { prod = hp[0]; mat = null; }
+  if (prod && (!mat || prod.ini > mat.ini)) {
+    guardarProducto_({ Nombre: prod.ent.Nombre, PrecioVenta: precio });
+    var c = costeoProducto_(prod.ent.Nombre, 1);
+    return r_('Listo, el ' + prod.ent.Nombre + ' queda con precio de venta ' + fmtPesos_(precio) + '. Con eso la ganancia es ' +
+      fmtPesos_(c.ganancia) + ' por vela (margen de utilidad ' + fmtPct_(c.margenUtilidadPct) + ').', 'precio_producto', null, true);
+  }
+  if (mat) {
+    var m = mat.ent;
+    var uMat = unidadNorm_(m.Unidad) || 'und';
+    var resto = t.slice(mat.fin);
+    var mPor = resto.match(/\b(?:el|la|por|cada)\s+(kilo|kilogramo|litro|libra|gramo|mililitro|unidad|metro|onza|centimetro|gota)s?\b/);
+    var costo = precio, nota = '';
+    if (mPor) {
+      var uPor = unidadNorm_(mPor[1]);
+      var conv = convertir_(1, uMat, uPor);
+      if (conv.ok && conv.valor !== 1) { costo = precio * conv.valor; nota = ' (' + fmtPesos_(precio) + ' el ' + mPor[1] + ')'; }
+    }
+    guardarMateria_({ Nombre: m.Nombre, CostoUnitario: costo });
+    return r_('Listo, ' + m.Nombre.toLowerCase() + ' queda a ' + fmtPesos_(costo < 10 ? Math.round(costo * 100) / 100 : costo) + ' por ' +
+      (NOMBRE_UNIDAD[uMat] || [uMat])[0] + nota + '.', 'costo_materia', null, true);
+  }
+  return null;
+}
+
+function intentBolsillos_(ctx, t, esPregunta) {
+  var mPct = t.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento|porciento)/) || t.match(/\b(?:en|al|a|de)\s+(\d+(?:\.\d+)?)\b/);
+  if (mPct && !esPregunta) {
+    var valor = Number(mPct[1]);
+    var lista = bolsillos_();
+    var hallado = lista.filter(function (b) { return buscarParcial_(ctx, [{ n: b.nombre }], 'n').length; })[0];
+    var nombre;
+    if (hallado) nombre = hallado.nombre;
+    else {
+      var mN = ctx.t.match(/\bbolsillo\s+(?:de |del |para |llamado )?(.+?)\s+(?:en|al|a|con|de|del)?\s*\d/);
+      if (!mN) return r_('¿Cómo se llama el bolsillo? Por ejemplo: "pon el bolsillo de reinversión en 30 por ciento".', 'bolsillo');
+      nombre = limpiarNombre_(ctx.orig.substr(mN.index + mN[0].indexOf(mN[1]), mN[1].length));
+    }
+    var final = ponerBolsillo_(nombre, valor);
+    var suma = bolsillos_().reduce(function (a, b) { return a + b.pct; }, 0);
+    var tx = 'Listo, el bolsillo ' + final + ' queda en ' + fmtNum_(valor) + '%. Entre todos suman ' + fmtPct_(suma) + '.';
+    if (Math.abs(suma - 1) > 0.001) tx += ' Ajusta los demás para que sumen 100%.';
+    return r_(tx, 'bolsillo', tarjetaBolsillos_(), true);
+  }
+  var bs = bolsillos_();
+  return r_('Tus bolsillos de ganancia son: ' + unirLista_(bs.map(function (b) { return b.nombre + ' ' + fmtPct_(b.pct); })) + '.', 'lista_bolsillos', tarjetaBolsillos_());
+}
+
+function tarjetaBolsillos_() {
+  return { tipo: 'lista', titulo: 'Bolsillos', filas: bolsillos_().map(function (b) { return b.nombre + ' · ' + fmtPct_(b.pct) + (b.descripcion ? ' · ' + b.descripcion : ''); }) };
+}
+
+function intentConfig_(ctx, t, esPregunta) {
+  var nums = ctx.tokens.filter(function (tk) { return esNumero_(tk.w); }).map(function (tk) { return Number(tk.w); });
+  var cfg = config_();
+  if (esPregunta || !nums.length) {
+    return r_('Tu gasto fijo es el ' + fmtPct_(gastoFijoPct_()) + ' del costo de producción (materia prima más mano de obra). ' +
+      'Tu margen objetivo es ' + fmtPct_(pct_(cfg.MARGEN_OBJETIVO)) + '.', 'consulta_config');
+  }
+  var cambios = [];
+  if (/\bgastos? fijos?\b/.test(t)) {
+    var gfv = nums[0];
+    if (gfv > 100) return r_('El gasto fijo ahora es un porcentaje del costo de producción. Dime por ejemplo: "el gasto fijo es 30 por ciento".', 'config');
+    setConfig_('GASTO_FIJO_PCT', gfv);
+    cambios.push('gasto fijo ' + fmtNum_(gfv) + '% del costo de producción');
+  }
+  var mMo = t.match(/\bmargen\b.*?(\d+(?:\.\d+)?)/);
+  if (mMo && !/\bgastos? fijos?\b/.test(t)) { setConfig_('MARGEN_OBJETIVO', Number(mMo[1])); cambios.push('margen objetivo ' + fmtNum_(Number(mMo[1])) + '%'); }
+  if (!cambios.length) return null;
+  return r_('Anotado: ' + unirLista_(cambios) + '.', 'config', null, true);
+}
+
+function intentManoObra_(ctx, t, hp, esPregunta) {
+  var nums = ctx.tokens.filter(function (tk) { return esNumero_(tk.w); }).map(function (tk) { return Number(tk.w); });
+  var todos = /\b(todos|todas|cada producto|todos los productos)\b/.test(t);
+  if (!esPregunta && nums.length && (hp.length || todos)) {
+    var valor = nums[nums.length - 1];
+    var prods = todos ? leer_('Productos') : hp.map(function (h) { return h.ent; });
+    prods.forEach(function (p) { guardarProducto_({ Nombre: p.Nombre, ManoObra: valor }); });
+    var tx = 'Listo, la mano de obra ' + (todos ? 'de todos los productos' : 'del ' + prods[0].Nombre) + ' queda en ' + fmtPesos_(valor) + ' por vela.';
+    if (!todos) {
+      var c = costeoProducto_(prods[0].Nombre, 1);
+      tx += ' Costo de producción ' + fmtPesos_(c.costoProduccionUnit) + ', gasto fijo ' + fmtPesos_(c.gastoFijoUnit) + ', ganancia ' + fmtPesos_(c.ganancia) + ' por vela.';
+    }
+    return r_(tx, 'mano_obra', null, true);
+  }
+  var lista = hp.length ? hp.map(function (h) { return producto_(h.ent.Nombre); }) : leer_('Productos');
+  if (!lista.length) return r_('Aún no hay productos.', 'mano_obra');
+  var filas = lista.map(function (p) { return p.Nombre + ': ' + (Number(p.ManoObra) ? fmtPesos_(p.ManoObra) + ' por vela' : 'sin mano de obra'); });
+  return r_('Mano de obra: ' + unirLista_(filas) + '. Para cambiarla dime, por ejemplo, "la mano de obra del ' + lista[0].Nombre.toLowerCase() + ' es 2.500".',
+    'mano_obra', { tipo: 'lista', titulo: 'Mano de obra por vela', filas: filas });
+}
+
+function intentInventario_(ctx, t, hm, esPregunta) {
+  if (hm.length && !esPregunta) {
+    var nums = ctx.t.slice(0).match(/(\d+(?:\.\d+)?)\s*/);
+    if (nums) {
+      var m = hm[0].ent;
+      var cant = Number(nums[1]);
+      var u = leerUnidad_(ctx.t.slice(nums.index + nums[0].length));
+      var uMat = unidadNorm_(m.Unidad) || 'und';
+      var conv = u ? convertir_(cant, u.unidad, uMat) : { valor: cant, ok: true };
+      var nuevo = conv.valor;
+      var sumar = /\b(compre|llegaron|llego|entraron|sumale|suma|agrega|agregale|mas)\b/.test(t);
+      if (sumar) nuevo += Number(m.Stock) || 0;
+      guardarMateria_({ Nombre: m.Nombre, Stock: nuevo });
+      return r_('Inventario actualizado: tienes ' + fmtCant_(nuevo, uMat, m.Nombre) + '.', 'inventario', null, true);
+    }
+  }
+  var mats = (hm.length ? hm.map(function (h) { return h.ent; }) : leer_('MateriasPrimas'))
+    .filter(function (m) { return m.Stock !== '' && m.Stock !== null; });
+  if (!mats.length) return r_('No tengo inventario registrado. Dime por ejemplo: "tengo 5 kilos de cera de soya en inventario".', 'inventario');
+  var filas = mats.map(function (m) { return fmtCant_(Number(m.Stock), m.Unidad, m.Nombre); });
+  return r_('En inventario tienes ' + unirLista_(filas) + '.', 'inventario', { tipo: 'lista', titulo: 'Inventario', filas: filas });
+}
+
+function listaProductos_() {
+  var ps = leer_('Productos');
+  if (!ps.length) return r_('Aún no hay productos. Di por ejemplo "agrega el producto perrito".', 'lista_productos');
+  var filas = ps.map(function (p) {
+    var n = receta_(p.Nombre).length;
+    return p.Nombre + (Number(p.PrecioVenta) ? ' · ' + fmtPesos_(p.PrecioVenta) : ' · sin precio') + ' · ' + n + ' ingrediente' + (n === 1 ? '' : 's');
+  });
+  return r_('Tienes ' + ps.length + ' producto' + (ps.length === 1 ? '' : 's') + ': ' + unirLista_(ps.map(function (p) { return p.Nombre; })) + '.', 'lista_productos',
+    { tipo: 'lista', titulo: 'Productos', filas: filas });
+}
+
+function listaMaterias_() {
+  var ms = leer_('MateriasPrimas');
+  if (!ms.length) return r_('Aún no hay materias primas. Di por ejemplo "agrega la materia prima cera de soya en gramos a 30 pesos".', 'lista_materias');
+  var filas = ms.map(function (m) {
+    var u = unidadNorm_(m.Unidad);
+    return m.Nombre + ' · ' + fmtPesos_(m.CostoUnitario) + ' por ' + (NOMBRE_UNIDAD[u] || [u])[0] +
+      (m.Stock !== '' && m.Stock !== null ? ' · stock ' + fmtNum_(m.Stock) + ' ' + u : '');
+  });
+  return r_('Tienes ' + ms.length + ' materias primas: ' + unirLista_(ms.map(function (m) { return m.Nombre; })) + '.', 'lista_materias',
+    { tipo: 'lista', titulo: 'Materias primas', filas: filas });
+}
+
+</script>
+  <script type="module">
+// Escena 3D del taller de velas: personaje con diadema, mostrador, velas y tablet.
+import * as THREE from 'three';
+
+const cont = document.getElementById('escena');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+cont.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#efe4d6');
+scene.fog = new THREE.Fog('#efe4d6', 9, 18);
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+const BASE_CAM = new THREE.Vector3(0, 2.45, 5.5);
+const MIRA = new THREE.Vector3(0, 1.62, -0.4);
+
+/* ---------- utilidades ---------- */
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0, ...extra });
+function malla(geo, material, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sombra = true, recibe = true } = {}) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+  m.castShadow = sombra; m.receiveShadow = recibe;
+  return m;
+}
+function texturaCanvas(w, h, dibujar) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  dibujar(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.userData.canvas = c;
+  return t;
+}
+function cajaRedondeada(w, h, d, r = 0.04) {
+  const s = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: r * 0.6, bevelSize: r * 0.6, bevelSegments: 3 });
+  g.translate(0, 0, -d / 2);
+  return g;
+}
+
+/* ---------- luces ---------- */
+scene.add(new THREE.HemisphereLight('#fff6ea', '#b48a66', 0.9));
+const sol = new THREE.DirectionalLight('#fff1dd', 1.6);
+sol.position.set(3, 6, 4);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+sol.shadow.camera.left = -5; sol.shadow.camera.right = 5; sol.shadow.camera.top = 5; sol.shadow.camera.bottom = -2;
+sol.shadow.bias = -0.0005; sol.shadow.radius = 4;
+scene.add(sol);
+const relleno = new THREE.DirectionalLight('#ffd9b0', 0.35);
+relleno.position.set(-4, 3, 2);
+scene.add(relleno);
+
+/* ---------- habitación ---------- */
+const piso = texturaCanvas(512, 512, (g, w, h) => {
+  for (let i = 0; i < 8; i++) {
+    const tono = 150 + (i % 3) * 10;
+    g.fillStyle = `rgb(${tono + 40},${tono - 10},${tono - 60})`;
+    g.fillRect(0, i * 64, w, 64);
+    g.fillStyle = 'rgba(80,40,10,.25)'; g.fillRect(0, i * 64, w, 2);
+    g.fillRect(((i * 137) % w), i * 64, 2, 64);
+    for (let k = 0; k < 14; k++) { g.fillStyle = 'rgba(90,50,20,.07)'; g.fillRect(Math.random() * w, i * 64 + Math.random() * 64, 60 + Math.random() * 120, 1.5); }
+  }
+});
+piso.wrapS = piso.wrapT = THREE.RepeatWrapping; piso.repeat.set(4, 4);
+scene.add(malla(new THREE.PlaneGeometry(20, 14), mat('#ffffff', { map: piso, roughness: 0.8 }), { rx: -Math.PI / 2, z: 2, sombra: false }));
+
+const pared = malla(new THREE.PlaneGeometry(20, 8), mat('#f4ead9', { roughness: 0.95 }), { y: 4, z: -2.4, sombra: false });
+scene.add(pared);
+scene.add(malla(new THREE.BoxGeometry(20, 1.1, 0.06), mat('#e3cfb4'), { y: 0.55, z: -2.37, sombra: false }));
+scene.add(malla(new THREE.BoxGeometry(20, 0.06, 0.1), mat('#c9a77f'), { y: 1.12, z: -2.34, sombra: false }));
+
+// Ventana con atardecer y colinas
+const cielo = texturaCanvas(512, 512, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#f7b77a'); gr.addColorStop(0.55, '#fbd9a5'); gr.addColorStop(1, '#f9e7c6');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff3d6'; g.beginPath(); g.arc(w * 0.68, h * 0.5, 46, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#c99a7a'; g.beginPath(); g.moveTo(0, h * 0.72);
+  for (let x = 0; x <= w; x += 16) g.lineTo(x, h * 0.68 + Math.sin(x / 50) * 18); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+  g.fillStyle = '#a7826b'; g.beginPath(); g.moveTo(0, h * 0.82);
+  for (let x = 0; x <= w; x += 16) g.lineTo(x, h * 0.8 + Math.cos(x / 70) * 14); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+});
+const ventana = new THREE.Group();
+ventana.add(malla(new THREE.PlaneGeometry(2, 1.6), new THREE.MeshBasicMaterial({ map: cielo }), { sombra: false }));
+const marco = mat('#ffffff', { roughness: 0.5 });
+[[0, 0.82, 2.12, 0.08], [0, -0.82, 2.12, 0.08], [-1.04, 0, 0.08, 1.72], [1.04, 0, 0.08, 1.72], [0, 0, 0.05, 1.6], [0, 0, 2, 0.05]]
+  .forEach(([x, y, w, h]) => ventana.add(malla(new THREE.BoxGeometry(w, h, 0.08), marco, { x, y, z: 0.03 })));
+ventana.add(malla(new THREE.BoxGeometry(2.3, 0.08, 0.22), marco, { y: -0.88, z: 0.1 }));
+ventana.position.set(1.75, 2.45, -2.36);
+scene.add(ventana);
+
+// Letrero del taller
+const letrero = texturaCanvas(1024, 256, (g, w, h) => {
+  g.fillStyle = '#3b2a1f'; g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 40); g.fill();
+  g.font = '900 104px Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = '#ffb347'; g.shadowBlur = 30; g.fillStyle = '#ffd38a';
+  g.fillText('Taller de Velas', w / 2, h / 2 + 6);
+});
+scene.add(malla(new THREE.PlaneGeometry(1.9, 0.48), new THREE.MeshBasicMaterial({ map: letrero, transparent: true }), { x: -1.75, y: 3.2, z: -2.35, sombra: false }));
+
+// Reloj de pared (hora real)
+const reloj = new THREE.Group();
+reloj.add(malla(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 48), mat('#5b4636'), { rx: Math.PI / 2 }));
+reloj.add(malla(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 48), mat('#fffaf2'), { rx: Math.PI / 2, z: 0.01 }));
+for (let i = 0; i < 12; i++) {
+  const a = (i / 12) * Math.PI * 2;
+  reloj.add(malla(new THREE.BoxGeometry(0.02, i % 3 ? 0.03 : 0.06, 0.01), mat('#5b4636'), { x: Math.sin(a) * 0.25, y: Math.cos(a) * 0.25, z: 0.055, rz: -a, sombra: false }));
+}
+const manecillaH = new THREE.Group(), manecillaM = new THREE.Group();
+manecillaH.add(malla(new THREE.BoxGeometry(0.025, 0.15, 0.01), mat('#2b2018'), { y: 0.07, sombra: false }));
+manecillaM.add(malla(new THREE.BoxGeometry(0.018, 0.22, 0.01), mat('#2b2018'), { y: 0.1, sombra: false }));
+manecillaH.position.z = 0.06; manecillaM.position.z = 0.065;
+reloj.add(manecillaH, manecillaM);
+reloj.position.set(-0.15, 3.15, -2.32);
+scene.add(reloj);
+
+// Repisas con velas
+const madera = mat('#a8703f', { roughness: 0.7 });
+const COLORES_VELA = ['#f6e7c8', '#f4b6c2', '#b8e0d2', '#ffd27f', '#c9b6f2', '#f7a072', '#fdf6e3', '#9ed2f0'];
+const llamas = [];
+function vela(x, y, z, alto, radio, color, conLuz = false) {
+  const g = new THREE.Group();
+  g.add(malla(new THREE.CylinderGeometry(radio, radio * 1.02, alto, 24), mat(color, { roughness: 0.45 }), { y: alto / 2 }));
+  g.add(malla(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), mat('#222'), { y: alto + 0.02, sombra: false }));
+  const llama = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 12), new THREE.MeshBasicMaterial({ color: '#ffcf6b' }));
+  llama.scale.set(0.7, 1.6, 0.7); llama.position.y = alto + 0.07;
+  const nucleo = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 10), new THREE.MeshBasicMaterial({ color: '#fffbe6' }));
+  nucleo.scale.set(0.8, 1.4, 0.8); nucleo.position.y = alto + 0.055;
+  g.add(llama, nucleo);
+  let luz = null;
+  if (conLuz) { luz = new THREE.PointLight('#ffb35c', 0.6, 2.2, 2); luz.position.y = alto + 0.12; g.add(luz); }
+  llamas.push({ llama, luz, fase: Math.random() * 10 });
+  g.position.set(x, y, z);
+  return g;
+}
+function repisa(y) {
+  const g = new THREE.Group();
+  g.add(malla(new THREE.BoxGeometry(2.1, 0.07, 0.36), madera));
+  [-0.85, 0.85].forEach(x => g.add(malla(new THREE.BoxGeometry(0.05, 0.18, 0.3), madera, { x, y: -0.12 })));
+  g.position.set(-1.75, y, -2.18);
+  scene.add(g);
+}
+repisa(1.85); repisa(2.55);
+for (let i = 0; i < 6; i++) scene.add(vela(-2.55 + i * 0.32, 1.885, -2.15, 0.16 + (i % 3) * 0.06, 0.07 + (i % 2) * 0.02, COLORES_VELA[i], false));
+for (let i = 0; i < 5; i++) {
+  const x = -2.5 + i * 0.38;
+  if (i % 2) scene.add(vela(x, 2.585, -2.15, 0.2, 0.09, COLORES_VELA[(i + 3) % 8]));
+  else {
+    const frasco = new THREE.Group();
+    frasco.add(malla(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 24), mat('#d9eef5', { transparent: true, opacity: 0.45, roughness: 0.1 })));
+    frasco.add(malla(new THREE.CylinderGeometry(0.092, 0.092, 0.12, 24), mat(COLORES_VELA[(i + 1) % 8]), { y: -0.04 }));
+    frasco.add(malla(new THREE.CylinderGeometry(0.105, 0.105, 0.04, 24), mat('#c49a6c'), { y: 0.13 }));
+    frasco.position.set(x, 2.69, -2.15);
+    scene.add(frasco);
+  }
+}
+
+// Lámpara colgante
+const lampara = new THREE.Group();
+lampara.add(malla(new THREE.CylinderGeometry(0.008, 0.008, 1.2, 6), mat('#333'), { y: 0.6, sombra: false }));
+lampara.add(malla(new THREE.ConeGeometry(0.35, 0.3, 32, 1, true), mat('#3b2a1f', { side: THREE.DoubleSide }), { sombra: false }));
+const bombillo = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 16), new THREE.MeshBasicMaterial({ color: '#fff3cf' }));
+bombillo.position.y = -0.1; lampara.add(bombillo);
+const luzLampara = new THREE.PointLight('#ffe2b0', 0.8, 6, 1.6); luzLampara.position.y = -0.2; lampara.add(luzLampara);
+lampara.position.set(0.1, 4.1, -0.4);
+scene.add(lampara);
+
+// Planta
+const planta = new THREE.Group();
+planta.add(malla(new THREE.CylinderGeometry(0.22, 0.17, 0.4, 24), mat('#d9825b'), { y: 0.2 }));
+const hoja = mat('#6fae7a', { roughness: 0.6 });
+for (let i = 0; i < 9; i++) {
+  const a = (i / 9) * Math.PI * 2;
+  const h = malla(new THREE.SphereGeometry(0.16, 16, 12), hoja, { x: Math.cos(a) * 0.14, y: 0.55 + (i % 3) * 0.12, z: Math.sin(a) * 0.14, rz: Math.cos(a) * 0.5, rx: Math.sin(a) * 0.5 });
+  h.scale.set(0.55, 1.4, 0.3); planta.add(h);
+}
+planta.position.set(3.05, 0, -1.6);
+scene.add(planta);
+
+/* ---------- silla ---------- */
+const silla = new THREE.Group();
+silla.add(malla(cajaRedondeada(1.25, 1.2, 0.18, 0.12), mat('#4f5563', { roughness: 0.8 }), { y: 1.25 }));
+silla.add(malla(new THREE.BoxGeometry(1.1, 0.14, 0.9), mat('#4f5563', { roughness: 0.8 }), { y: 0.62, z: 0.35 }));
+silla.position.set(0, 0, -1.05);
+scene.add(silla);
+
+/* ---------- personaje ---------- */
+const P = new THREE.Group();
+const piel = mat('#f6cfa9', { roughness: 0.55 });
+const camisa = mat('#f0a35e', { roughness: 0.7 });
+const pelo = mat('#6b4126', { roughness: 0.8 });
+const negro = mat('#1d1d22', { roughness: 0.4 });
+
+const torso = malla(new THREE.CapsuleGeometry(0.45, 0.55, 8, 24), camisa, { y: 1.25 });
+torso.scale.set(1, 1, 0.78);
+P.add(torso);
+// delantal
+const emblema = texturaCanvas(256, 256, (g, w, h) => {
+  g.fillStyle = '#fff6e6'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e9d6bb'; g.fillRect(0, 0, w, 10);
+  g.save(); g.translate(w / 2, h / 2 + 30);
+  g.fillStyle = '#f4b6c2'; g.fillRect(-34, -20, 68, 80);
+  g.fillStyle = '#ff9f43'; g.beginPath(); g.moveTo(0, -80); g.quadraticCurveTo(32, -36, 0, -24); g.quadraticCurveTo(-32, -36, 0, -80); g.fill();
+  g.fillStyle = '#ffe08a'; g.beginPath(); g.moveTo(0, -60); g.quadraticCurveTo(14, -36, 0, -30); g.quadraticCurveTo(-14, -36, 0, -60); g.fill();
+  g.restore();
+});
+const delantal = malla(new THREE.CylinderGeometry(0.4, 0.46, 0.85, 32, 1, true, -0.9, 1.8), mat('#ffffff', { map: emblema, side: THREE.DoubleSide, roughness: 0.85 }), { y: 1.13 });
+delantal.scale.z = 0.82; delantal.position.z = 0.02;
+P.add(delantal);
+P.add(malla(new THREE.CylinderGeometry(0.11, 0.13, 0.15, 16), piel, { y: 1.72 }));
+
+// cabeza
+const cabeza = new THREE.Group();
+cabeza.position.y = 2.08;
+P.add(cabeza);
+const craneo = malla(new THREE.SphereGeometry(0.44, 40, 32), piel);
+craneo.scale.set(1, 0.97, 0.95);
+cabeza.add(craneo);
+const cabello = malla(new THREE.SphereGeometry(0.465, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.52), pelo, { y: 0.03, z: -0.02, rx: -0.28 });
+cabello.scale.set(1, 1, 0.98);
+cabeza.add(cabello);
+// flequillo
+for (let i = 0; i < 5; i++) {
+  const f = malla(new THREE.SphereGeometry(0.11, 16, 12), pelo, { x: -0.22 + i * 0.11, y: 0.3 - Math.abs(i - 2) * 0.03, z: 0.3 });
+  f.scale.set(1, 0.6, 0.6); cabeza.add(f);
+}
+P.add(malla(new THREE.SphereGeometry(0.06, 12, 12), piel, { x: -0.44, y: 2.06 }));
+P.add(malla(new THREE.SphereGeometry(0.06, 12, 12), piel, { x: 0.44, y: 2.06 }));
+
+// ojos
+const ojos = [];
+[-0.16, 0.16].forEach(x => {
+  const ojo = new THREE.Group();
+  ojo.position.set(x, 0.03, 0.37);
+  const blanco = malla(new THREE.SphereGeometry(0.085, 24, 16), mat('#ffffff', { roughness: 0.2 }), { sombra: false });
+  const pupila = malla(new THREE.SphereGeometry(0.05, 20, 16), mat('#1a1410', { roughness: 0.2 }), { z: 0.05, sombra: false });
+  const brillo = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  brillo.position.set(0.018, 0.022, 0.095);
+  ojo.add(blanco, pupila, brillo);
+  ojo.userData = { pupila, brillo };
+  cabeza.add(ojo);
+  ojos.push(ojo);
+  // gafas redondas
+  cabeza.add(malla(new THREE.TorusGeometry(0.115, 0.016, 10, 40), negro, { x, y: 0.03, z: 0.42, sombra: false }));
+  // cejas
+  const ceja = malla(new THREE.CapsuleGeometry(0.014, 0.08, 4, 8), pelo, { x, y: 0.19, z: 0.39, rz: Math.PI / 2 + (x < 0 ? -0.15 : 0.15), sombra: false });
+  cabeza.add(ceja);
+  ojo.userData.ceja = ceja;
+  // mejillas
+  const mej = malla(new THREE.SphereGeometry(0.07, 16, 12), mat('#f59b9b', { transparent: true, opacity: 0.55 }), { x: x * 1.7, y: -0.1, z: 0.34, sombra: false });
+  mej.scale.set(1, 0.6, 0.3); cabeza.add(mej);
+});
+cabeza.add(malla(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), negro, { y: 0.03, z: 0.43, rz: Math.PI / 2, sombra: false }));
+[-1, 1].forEach(s => cabeza.add(malla(new THREE.CylinderGeometry(0.01, 0.01, 0.2, 8), negro, { x: s * 0.3, y: 0.05, z: 0.3, rx: Math.PI / 2, ry: s * 0.6, sombra: false })));
+const nariz = malla(new THREE.SphereGeometry(0.045, 16, 12), mat('#f0b48e'), { y: -0.06, z: 0.42, sombra: false });
+cabeza.add(nariz);
+// boca
+const boca = new THREE.Group();
+boca.position.set(0.02, -0.2, 0.4);
+const bocaInt = malla(new THREE.CapsuleGeometry(0.035, 0.08, 6, 16), mat('#8e2f3a', { roughness: 0.4 }), { rz: Math.PI / 2, sombra: false });
+bocaInt.scale.set(1, 1, 0.5);
+const lengua = malla(new THREE.SphereGeometry(0.03, 12, 8), mat('#e46b78'), { y: -0.02, z: 0.01, sombra: false });
+lengua.scale.set(1.3, 0.6, 0.5);
+boca.add(bocaInt, lengua);
+cabeza.add(boca);
+
+// diadema (headset)
+const diadema = new THREE.Group();
+diadema.add(malla(new THREE.TorusGeometry(0.48, 0.03, 12, 48, Math.PI), negro, { y: 0.02 }));
+[-1, 1].forEach(s => {
+  diadema.add(malla(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 28), negro, { x: s * 0.47, rz: Math.PI / 2 }));
+  diadema.add(malla(new THREE.CylinderGeometry(0.08, 0.08, 0.02, 28), mat('#f0a35e'), { x: s * 0.52, rz: Math.PI / 2 }));
+});
+const curva = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-0.5, -0.02, 0.02), new THREE.Vector3(-0.47, -0.18, 0.2),
+  new THREE.Vector3(-0.3, -0.27, 0.38), new THREE.Vector3(-0.1, -0.24, 0.45)
+]);
+diadema.add(malla(new THREE.TubeGeometry(curva, 24, 0.014, 8), negro, { sombra: false }));
+const micMat = new THREE.MeshStandardMaterial({ color: '#2a2a30', emissive: '#000000', roughness: 0.4 });
+const micPunta = malla(new THREE.SphereGeometry(0.035, 16, 12), micMat, { x: -0.09, y: -0.24, z: 0.45, sombra: false });
+micPunta.scale.set(1.3, 1, 1);
+diadema.add(micPunta);
+cabeza.add(diadema);
+
+// brazos y manos
+const brazos = [];
+[-1, 1].forEach(s => {
+  const hombro = new THREE.Group();
+  hombro.position.set(s * 0.47, 1.52, 0);
+  const brazo = malla(new THREE.CapsuleGeometry(0.12, 0.42, 8, 16), camisa, { y: -0.26 });
+  hombro.add(brazo);
+  const mano = malla(new THREE.SphereGeometry(0.12, 20, 16), piel, { y: -0.55 });
+  mano.scale.set(1, 0.85, 1.1);
+  hombro.add(mano);
+  hombro.rotation.set(-0.95, 0, s * 0.32);
+  P.add(hombro);
+  brazos.push(hombro);
+});
+
+P.position.set(0, 0, -0.75);
+scene.add(P);
+
+/* ---------- mostrador ---------- */
+const mesaTex = texturaCanvas(512, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, w, 0);
+  gr.addColorStop(0, '#b97d47'); gr.addColorStop(0.5, '#c88b52'); gr.addColorStop(1, '#b0723f');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(90,50,20,${0.05 + Math.random() * 0.08})`; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); const y = Math.random() * h; g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + 8, w * 0.6, y - 8, w, y + 4); g.stroke(); }
+});
+const mesa = new THREE.Group();
+mesa.add(malla(cajaRedondeada(4.6, 1.5, 0.1, 0.05), mat('#ffffff', { map: mesaTex, roughness: 0.5 }), { y: 1.0, rx: -Math.PI / 2 }));
+mesa.add(malla(new THREE.BoxGeometry(4.4, 0.95, 0.08), mat('#9c6236'), { y: 0.5, z: 0.65 }));
+scene.add(mesa);
+mesa.position.z = 0.35;
+
+// velas sobre la mesa (con luz)
+scene.add(vela(-1.25, 1.07, 0.45, 0.28, 0.1, '#f4b6c2', true));
+scene.add(vela(-0.95, 1.07, 0.7, 0.18, 0.08, '#fdf6e3', false));
+scene.add(vela(1.5, 1.07, 0.35, 0.22, 0.09, '#c9b6f2', true));
+
+// libreta
+const libreta = malla(new THREE.BoxGeometry(0.55, 0.03, 0.4), mat('#e9785a'), { x: -0.35, y: 1.09, z: 0.85, ry: -0.2 });
+scene.add(libreta);
+scene.add(malla(new THREE.BoxGeometry(0.5, 0.032, 0.36), mat('#fffaf0'), { x: -0.33, y: 1.095, z: 0.85, ry: -0.2 }));
+
+// tablet "Bodega 3D"
+const pantallaTex = texturaCanvas(640, 420, () => {});
+function dibujarTablet(resumen) {
+  const c = pantallaTex.userData.canvas, g = c.getContext('2d'), w = c.width, h = c.height;
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#141826'); gr.addColorStop(1, '#0b0d16');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(120,140,200,.15)';
+  for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, 70); g.lineTo(x, h - 70); g.stroke(); }
+  g.font = '800 38px Nunito, sans-serif'; g.fillStyle = '#fff'; g.textBaseline = 'middle';
+  g.fillText('📦 Bodega 3D', 26, 40);
+  g.fillStyle = '#ff5a5a'; g.beginPath(); g.arc(w - 150, 40, 8, 0, Math.PI * 2); g.fill();
+  g.font = '800 24px Nunito, sans-serif'; g.fillText('EN VIVO', w - 132, 41);
+  // cajitas isométricas
+  const cols = ['#e7b65a', '#2aa39a', '#f2d39b'];
+  for (let i = 0; i < 18; i++) {
+    const cx = 200 + (i % 6) * 40 - Math.floor(i / 6) * 22, cy = 230 - Math.floor(i / 6) * 22 + (i % 6) * 6;
+    const alto = 1 + ((i * 7) % 3);
+    for (let k = 0; k < alto; k++) {
+      const y = cy - k * 22;
+      g.fillStyle = cols[(i + k) % 3];
+      g.beginPath(); g.moveTo(cx, y); g.lineTo(cx + 20, y - 10); g.lineTo(cx + 40, y); g.lineTo(cx + 20, y + 10); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.moveTo(cx, y); g.lineTo(cx + 20, y + 10); g.lineTo(cx + 20, y + 32); g.lineTo(cx, y + 22); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.moveTo(cx + 40, y); g.lineTo(cx + 20, y + 10); g.lineTo(cx + 20, y + 32); g.lineTo(cx + 40, y + 22); g.closePath(); g.fill();
+    }
+  }
+  g.textAlign = 'center';
+  if (resumen) {
+    g.font = '700 22px Nunito, sans-serif'; g.fillStyle = '#9fb3d9';
+    g.fillText(resumen, w / 2, h - 82);
+  }
+  g.font = '900 30px Nunito, sans-serif'; g.fillStyle = '#fff';
+  g.fillText('Toca para abrir', w / 2, h - 40);
+  g.textAlign = 'left';
+  pantallaTex.needsUpdate = true;
+}
+dibujarTablet('');
+const tablet = new THREE.Group();
+tablet.add(malla(cajaRedondeada(1.05, 0.72, 0.04, 0.05), mat('#222228', { roughness: 0.3 })));
+const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.63), new THREE.MeshBasicMaterial({ map: pantallaTex, toneMapped: false }));
+pantalla.position.z = 0.062;
+tablet.add(pantalla);
+tablet.position.set(0.95, 1.5, 0.82);
+tablet.rotation.set(-0.5, -0.28, 0.02);
+tablet.scale.setScalar(0.82);
+// atril que sostiene la tablet por encima de la mesa
+const atril = new THREE.Group();
+const metal = mat('#2c2c33', { roughness: 0.35, metalness: 0.4 });
+atril.add(malla(cajaRedondeada(0.5, 0.26, 0.03, 0.03), metal, { y: 0.015, rx: -Math.PI / 2 }));
+atril.add(malla(new THREE.BoxGeometry(0.07, 0.42, 0.04), metal, { y: 0.2, z: -0.1, rx: -0.5 }));
+atril.add(malla(new THREE.BoxGeometry(0.44, 0.05, 0.06), metal, { y: 0.2, z: 0.07 }));
+atril.position.set(0.95, 1.06, 0.82);
+atril.rotation.y = -0.28;
+scene.add(atril);
+scene.add(tablet);
+
+/* ---------- interacción ---------- */
+const ray = new THREE.Raycaster();
+const puntero = new THREE.Vector2(0, 0);
+let punteroSuave = new THREE.Vector2(0, 0);
+renderer.domElement.addEventListener('pointermove', e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  puntero.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(puntero, camera);
+  renderer.domElement.style.cursor = ray.intersectObject(tablet, true).length ? 'pointer' : 'default';
+});
+renderer.domElement.addEventListener('click', e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(p, camera);
+  if (ray.intersectObject(tablet, true).length) window.dispatchEvent(new CustomEvent('abrir-tablero'));
+  else if (ray.intersectObject(P, true).length) window.dispatchEvent(new CustomEvent('tocar-personaje'));
+});
+
+/* ---------- estado del asistente ---------- */
+let estado = 'inactivo';      // inactivo | escuchando | pensando | hablando
+let nivelVoz = 0;
+let saludo = 0;
+const COLOR_MIC = { inactivo: '#000000', escuchando: '#22c55e', pensando: '#f59e0b', hablando: '#ff8a3d' };
+
+window.escena3D = {
+  setEstado(e) { estado = e; micMat.emissive.set(COLOR_MIC[e] || '#000'); },
+  setNivel(n) { nivelVoz = Math.max(nivelVoz, n); },
+  saludar() { saludo = 1.6; },
+  setResumenTablet(t) { dibujarTablet(t); }
+};
+
+/* ---------- tamaño: el personaje queda en el espacio libre junto al panel ---------- */
+function ajustar() {
+  const w = cont.clientWidth, h = cont.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const panel = document.getElementById('llamada');
+  const ancho = window.innerWidth > 820 && panel ? panel.getBoundingClientRect().width + 40 : 0;
+  camera.fov = w / h < 0.9 ? 52 : 38;
+  camera.updateProjectionMatrix();
+  const d = BASE_CAM.distanceTo(MIRA);
+  const medioAncho = d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  desplazamiento = (ancho / w) * medioAncho;
+}
+let desplazamiento = 0;
+window.addEventListener('resize', ajustar);
+new ResizeObserver(ajustar).observe(cont);
+ajustar();
+
+/* ---------- animación ---------- */
+const reloj3D = new THREE.Clock();
+let parpadeo = 0, proxParpadeo = 2;
+function animar() {
+  const dt = Math.min(reloj3D.getDelta(), 0.05);
+  const t = reloj3D.elapsedTime;
+  punteroSuave.lerp(puntero, 0.05);
+
+  // cámara con leve paralaje
+  camera.position.set(BASE_CAM.x + desplazamiento + punteroSuave.x * 0.15, BASE_CAM.y + punteroSuave.y * 0.08, BASE_CAM.z);
+  camera.lookAt(MIRA.x + desplazamiento, MIRA.y, MIRA.z);
+
+  // respiración
+  const resp = Math.sin(t * 1.6) * 0.012;
+  torso.scale.y = 1 + resp; delantal.position.y = 1.13 + resp * 0.5;
+  cabeza.position.y = 2.08 + resp * 0.6;
+
+  // cabeza
+  let rx = -punteroSuave.y * 0.12, ry = punteroSuave.x * 0.25, rz = 0;
+  if (estado === 'escuchando') { rz = Math.sin(t * 2) * 0.05 + 0.08; rx += 0.05; }
+  if (estado === 'pensando') { rx = -0.12 + Math.sin(t * 5) * 0.03; ry = Math.sin(t * 1.5) * 0.25; }
+  if (estado === 'hablando') { rx += Math.sin(t * 7) * 0.025; ry += Math.sin(t * 2.3) * 0.06; }
+  cabeza.rotation.x += (rx - cabeza.rotation.x) * 0.1;
+  cabeza.rotation.y += (ry - cabeza.rotation.y) * 0.1;
+  cabeza.rotation.z += (rz - cabeza.rotation.z) * 0.1;
+
+  // ojos: mirar al puntero, arriba al pensar, parpadear
+  ojos.forEach(o => {
+    const px = estado === 'pensando' ? 0.02 : punteroSuave.x * 0.025;
+    const py = estado === 'pensando' ? 0.03 : punteroSuave.y * 0.02;
+    o.userData.pupila.position.x = px; o.userData.pupila.position.y = py;
+    o.userData.ceja.position.y = 0.19 + (estado === 'escuchando' ? 0.025 : 0) + (estado === 'pensando' ? 0.015 : 0);
+  });
+  proxParpadeo -= dt;
+  if (proxParpadeo <= 0) { parpadeo = 1; proxParpadeo = 2 + Math.random() * 3; }
+  if (parpadeo > 0) parpadeo -= dt * 7;
+  const sy = parpadeo > 0 ? Math.max(0.08, Math.abs(parpadeo * 2 - 1)) : 1;
+  ojos.forEach(o => (o.scale.y = sy));
+
+  // boca
+  let apertura = 0.15;
+  if (estado === 'hablando') {
+    const sil = Math.abs(Math.sin(t * 13)) * 0.6 + Math.abs(Math.sin(t * 7.3)) * 0.4;
+    apertura = 0.35 + sil * (0.9 + nivelVoz);
+  }
+  nivelVoz *= 0.9;
+  boca.scale.y += (Math.max(0.35, apertura * 1.6) - boca.scale.y) * 0.35;
+  boca.scale.x = estado === 'hablando' ? 1 : 1.15;
+  lengua.visible = estado === 'hablando';
+
+  // micrófono: pulso
+  const pulso = estado === 'inactivo' ? 0 : 0.6 + Math.sin(t * 6) * 0.4;
+  micMat.emissiveIntensity = pulso * 2;
+
+  // brazos: gestos al hablar y saludo
+  brazos.forEach((b, i) => {
+    const s = i ? 1 : -1;
+    let ax = -0.95, az = s * 0.32;
+    if (estado === 'hablando' && i === 1) { ax = -1.15 + Math.sin(t * 3.2) * 0.18; az = 0.45; }
+    if (estado === 'pensando' && i === 0) { ax = -2.3; az = -0.55; }
+    if (saludo > 0 && i === 1) { ax = -2.7; az = 0.5 + Math.sin(t * 14) * 0.35; }
+    b.rotation.x += (ax - b.rotation.x) * 0.12;
+    b.rotation.z += (az - b.rotation.z) * 0.12;
+  });
+  if (saludo > 0) saludo -= dt;
+
+  // llamas
+  llamas.forEach(f => {
+    const k = 1 + Math.sin(t * 12 + f.fase) * 0.08 + Math.sin(t * 23 + f.fase * 2) * 0.05;
+    f.llama.scale.set(0.7 * (2 - k), 1.6 * k, 0.7 * (2 - k));
+    f.llama.rotation.z = Math.sin(t * 3 + f.fase) * 0.08;
+    if (f.luz) f.luz.intensity = 0.5 + (k - 1) * 2;
+  });
+
+  // reloj real
+  const ahora = new Date();
+  manecillaM.rotation.z = -((ahora.getMinutes() + ahora.getSeconds() / 60) / 60) * Math.PI * 2;
+  manecillaH.rotation.z = -(((ahora.getHours() % 12) + ahora.getMinutes() / 60) / 12) * Math.PI * 2;
+
+  // la tablet "respira" para invitar a tocarla
+  tablet.position.y = 1.5 + Math.sin(t * 2) * 0.006;
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(animar);
+}
+animar();
+setTimeout(() => document.getElementById('cargando')?.classList.add('oculto'), 300);
+
+</script>
+  <script type="module">
+// =============================================================
+//  Asistente de Velas — Página (GitHub Pages)
+//  Habla con el cerebro en Apps Script. Sin URL configurada,
+//  usa el mismo cerebro en modo demo dentro del navegador.
+// =============================================================
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pesos = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
+const num = (n, d = 2) => (Math.round((Number(n) || 0) * 10 ** d) / 10 ** d).toLocaleString('es-CO');
+const pct = p => num((Number(p) || 0) * 100, 1) + '%';
+const UNIDADES = { g: 'g', kg: 'kg', mg: 'mg', ml: 'ml', l: 'l', und: 'und', gotas: 'gotas', cm: 'cm', m: 'm', mm: 'mm', oz: 'oz', lb: 'lb' };
+const ESTADOS = ['pendiente', 'en produccion', 'listo', 'entregado', 'pagado', 'cancelado'];
+const SERIES = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8'];
+
+/* ---------------- configuración local ---------------- */
+// ⬇⬇⬇ URL INTEGRADA: pega aquí la URL de tu Apps Script (la que termina en /exec) ⬇⬇⬇
+const URL_INTEGRADA = 'https://script.google.com/macros/s/AKfycbx3X4ZrLhIxuhjaLCYoceVArAm98d9rsgXLiKNuz7F9OjH5TwtNTdDJEXK9MTrm0THEww/exec';
+const CLAVE_INTEGRADA = '';
+// ⬆⬆⬆ Con esto la página se conecta sola, sin pegar nada en ⚙️ ⬆⬆⬆
+
+const CFG_KEY = 'velas-asistente-cfg-v2';
+let cfg = { url: URL_INTEGRADA, clave: CLAVE_INTEGRADA, voz: true, conversa: false };
+try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(CFG_KEY) || '{}') }; } catch (e) { /* sin almacenamiento */ }
+const guardarCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) { /* nada */ } };
+const modoDemo = () => !cfg.url;
+
+/* ---------------- API ---------------- */
+async function api(body) {
+  if (modoDemo()) {
+    if (typeof window.manejar_ !== 'function') throw new Error('No se cargó el cerebro de demostración.');
+    await new Promise(r => setTimeout(r, 220));
+    return JSON.parse(JSON.stringify(window.manejar_(body)));
+  }
+  const cuerpo = { ...body, clave: cfg.clave || '' };
+  if (!usarJsonp) {
+    try {
+      const res = await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita el "preflight" CORS con Apps Script
+        body: JSON.stringify(cuerpo),
+        redirect: 'follow'
+      });
+      if (!res.ok) throw new Error('El servidor respondió ' + res.status);
+      return await res.json();
+    } catch (e) {
+      usarJsonp = true; // el navegador bloqueó la conexión: probamos el otro camino
+    }
+  }
+  return jsonp(cfg.url, cuerpo);
+}
+
+/* Segundo camino de conexión (JSONP): carga la respuesta como un <script>, sin CORS. */
+let usarJsonp = false;
+function jsonp(url, body) {
+  return new Promise((ok, falla) => {
+    const cb = 'velasRespuesta' + Date.now() + Math.floor(Math.random() * 1e6);
+    const s = document.createElement('script');
+    const limpiar = () => { clearTimeout(t); delete window[cb]; s.remove(); };
+    const t = setTimeout(() => { limpiar(); falla(new Error('Apps Script no respondió a tiempo.')); }, 45000);
+    window[cb] = datos => { limpiar(); ok(datos); };
+    s.onerror = () => {
+      limpiar();
+      falla(new Error('Google no dejó leer la URL de Apps Script. Ábrela en una pestaña nueva: si pide iniciar sesión o dice que no tienes permiso, en "Gestionar implementaciones" pon "Quién tiene acceso: Cualquier usuario" y elige "Nueva versión".'));
+    };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb + '&payload=' + encodeURIComponent(JSON.stringify(body));
+    document.head.appendChild(s);
+  });
+}
+
+let DATOS = null;
+async function cargarDatos() {
+  try {
+    const r = await api({ accion: 'datos' });
+    if (!r.ok) throw new Error(r.error);
+    DATOS = r.datos;
+    $('#nombreAsistente').textContent = DATOS.config.NOMBRE_ASISTENTE || 'Luz';
+    actualizarChips();
+    const res = DATOS.resumen;
+    window.escena3D?.setResumenTablet(`${res.pedidos} pedidos · ${num(res.velas, 0)} velas · ganancia ${pesos(res.ganancia)}`);
+    if (!$('#tablero').hidden) pintarTablero();
+  } catch (e) {
+    toast('No pude leer los datos: ' + e.message);
+  }
+}
+
+/* ---------------- chat ---------------- */
+const cajaMsgs = $('#mensajes');
+function agregarMensaje(texto, quien = 'asist', tarjeta = null, extraClase = '') {
+  const div = document.createElement('div');
+  div.className = `msg ${quien} ${extraClase}`;
+  div.innerHTML = esc(texto).replace(/\n/g, '<br>') + (tarjeta ? renderTarjeta(tarjeta) : '') +
+    `<span class="meta">${quien === 'user' ? 'Tú' : esc($('#nombreAsistente').textContent)} · ${new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}</span>`;
+  cajaMsgs.appendChild(div);
+  cajaMsgs.scrollTop = cajaMsgs.scrollHeight;
+  return div;
+}
+function mostrarEscribiendo() {
+  const d = document.createElement('div');
+  d.className = 'msg asist';
+  d.innerHTML = '<span class="escribiendo"><i></i><i></i><i></i></span>';
+  cajaMsgs.appendChild(d); cajaMsgs.scrollTop = cajaMsgs.scrollHeight;
+  return d;
+}
+
+let ocupado = false;
+async function enviar(texto) {
+  texto = String(texto || '').trim();
+  if (!texto || ocupado) return;
+  ocupado = true;
+  $('#texto').value = '';
+  agregarMensaje(texto, 'user');
+  const esc3 = mostrarEscribiendo();
+  window.escena3D?.setEstado('pensando');
+  try {
+    const r = await api({ accion: 'chat', texto });
+    esc3.remove();
+    if (!r.ok) throw new Error(r.error);
+    agregarMensaje(r.texto, 'asist', r.tarjeta);
+    hablar(r.texto);
+    if (r.datosCambiaron || !DATOS) cargarDatos();
+  } catch (e) {
+    esc3.remove();
+    agregarMensaje('Tuve un problema: ' + e.message, 'asist', null, 'error');
+    window.escena3D?.setEstado('inactivo');
+  } finally {
+    ocupado = false;
+  }
+}
+
+$('#formChat').addEventListener('submit', e => { e.preventDefault(); enviar($('#texto').value); });
+
+/* ---------------- tarjetas ---------------- */
+function tablaNecesidades(lista, conPorVela = true) {
+  if (!lista?.length) return '<p class="ayuda-txt">Sin receta todavía.</p>';
+  const hayStock = lista.some(n => n.stock !== null && n.stock !== undefined && n.faltante !== undefined);
+  return `<table><thead><tr><th>Materia prima</th>${conPorVela ? '<th class="num">Por vela</th>' : ''}<th class="num">Total</th><th class="num">Costo</th>${hayStock ? '<th class="num">Falta</th>' : ''}</tr></thead><tbody>` +
+    lista.map(n => `<tr><td>${esc(n.materia)}</td>${conPorVela ? `<td class="num">${num(n.porUnidad)} ${esc(n.unidad)}</td>` : ''}<td class="num"><b>${num(n.total)} ${esc(n.unidad)}</b></td><td class="num">${n.sinCosto ? '—' : pesos(n.costo)}</td>${hayStock ? `<td class="num ${n.faltante ? 'falta' : ''}">${n.faltante === null ? '—' : n.faltante ? num(n.faltante) + ' ' + esc(n.unidad) : '✓'}</td>` : ''}</tr>`).join('') +
+    '</tbody></table>';
+}
+
+function kpis(c) {
+  const g = c.ganancia;
+  return `<div class="kpis">
+    <div class="kpi"><span>Venta</span><b>${pesos(c.ventas)}</b></div>
+    <div class="kpi"><span>Materia prima</span><b>${pesos(c.costoMP)}</b></div>
+    <div class="kpi"><span>Mano de obra</span><b>${pesos(c.manoObra)}</b></div>
+    <div class="kpi"><span>Costo de producción</span><b>${pesos((c.costoMP || 0) + (c.manoObra || 0))}</b></div>
+    <div class="kpi"><span>Gasto fijo</span><b>${pesos(c.gastoFijo)}</b></div>
+    <div class="kpi"><span>Margen bruto</span><b>${pct(c.margenBrutoPct)}</b></div>
+    <div class="kpi ${g > 0 ? 'bueno' : 'malo'}"><span>Ganancia</span><b>${pesos(g)}</b></div>
+    <div class="kpi"><span>Margen utilidad</span><b>${pct(c.margenUtilidadPct)}</b></div>
+  </div>`;
+}
+
+/** Barra apilada: a dónde va cada peso de la venta (costos + bolsillos). */
+function reparto(c) {
+  const dist = (c.distribucion || []).filter(x => x.valor > 0);
+  const total = c.ventas || dist.reduce((a, x) => a + x.valor, 0);
+  if (!total) return '';
+  const color = i => `var(${SERIES[i % SERIES.length]})`;
+  const todos = c.distribucion || [];
+  const barra = todos.map((x, i) => x.valor > 0
+    ? `<div style="flex:${x.valor};background:${color(i)}" title="${esc(x.nombre)}: ${pesos(x.valor)} (${pct(x.valor / total)})"></div>` : '').join('');
+  const filas = todos.map((x, i) => `<li class="${i === 3 ? 'sep' : ''}"><i style="background:${color(i)}"></i><span>${esc(x.nombre)}${x.pct ? ` <small style="color:var(--tinta-3)">(${pct(x.pct)} de la ganancia)</small>` : ''}</span><span class="v">${pesos(x.valor)}</span><span class="p">${pct(x.valor / total)}</span></li>`).join('');
+  const nota = c.ganancia <= 0 ? '<p class="notas">No queda ganancia para repartir en bolsillos con este precio.</p>' : '';
+  return `<div class="reparto" role="img" aria-label="Reparto de la venta"><div class="barra">${barra}</div><ul class="leyenda">${filas}</ul>${nota}</div>`;
+}
+
+function renderCosteo(c, titulo) {
+  const precio = c.precioUnitario ? `<p class="ayuda-txt">Precio unitario ${pesos(c.precioUnitario)}${c.precioEsSugerido ? ' (sugerido)' : ''}${c.precioSugerido && !c.precioEsSugerido ? ` · precio sugerido ${pesos(c.precioSugerido)}` : ''}${c.costoTotalUnit ? ` · costo total por vela ${pesos(c.costoTotalUnit)} (producción ${pesos(c.costoProduccionUnit)} + gasto fijo ${pct(c.gastoFijoPct)})` : ''}</p>` : '';
+  const det = c.detalle || c.necesidades;
+  return `<div class="ficha"><h4>${esc(titulo || c.titulo || 'Costeo')}</h4>${kpis(c)}${precio}
+    <h4 style="margin-top:12px">¿A dónde va la plata?</h4>${reparto(c)}
+    ${det?.length ? `<h4 style="margin-top:12px">Materia prima</h4>${tablaNecesidades(det, !!c.detalle)}` : ''}
+    ${c.advertencias?.length ? `<p class="notas">⚠ ${c.advertencias.map(esc).join(' ')}</p>` : ''}</div>`;
+}
+
+function renderTarjeta(t) {
+  if (!t) return '';
+  if (t.tipo === 'necesidades') {
+    return t.items.map(it => `<div class="ficha"><h4>${esc(it.producto)} · ${num(it.cantidad, 0)} ${it.cantidad === 1 ? 'unidad' : 'unidades'}</h4>${tablaNecesidades(it.necesidades, it.cantidad !== 1)}</div>`).join('') +
+      (t.items.length > 1 && t.total ? `<div class="ficha"><h4>Total</h4>${tablaNecesidades(t.total, false)}</div>` : '');
+  }
+  if (t.tipo === 'costeo') return renderCosteo(t);
+  if (t.tipo === 'pedido') {
+    const items = (t.items || []).map(i => `${num(i.cantidad, 0)} × ${esc(i.producto)}`).join(', ');
+    return `<div class="ficha"><h4>${esc(t.titulo || 'Pedido #' + t.id)}${t.cliente ? ' · ' + esc(t.cliente) : ''}${t.estado ? ` <span class="estado ${esc(t.estado.replace(' ', '-'))}">${esc(t.estado)}</span>` : ''}</h4>
+      <p class="ayuda-txt" style="margin:0 0 8px">${items}</p>
+      <h4>Necesitas</h4>${tablaNecesidades(t.necesidades, false)}</div>` + renderCosteo(t, 'Costeo del pedido');
+  }
+  if (t.tipo === 'lista') return `<div class="ficha"><h4>${esc(t.titulo)}</h4><ul>${t.filas.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`;
+  if (t.tipo === 'materia') return `<div class="ficha"><h4>${esc(t.materia)}</h4><p class="ayuda-txt" style="margin:0">Unidad: <b>${esc(t.unidad)}</b> · Costo: <b>${pesos(t.costo)}</b> por ${esc(t.unidad)}${t.stock !== undefined && t.stock !== '' && t.stock !== null ? ` · Stock: <b>${num(t.stock)} ${esc(t.unidad)}</b>` : ''}</p></div>`;
+  return '';
+}
+
+/* ---------------- voz ---------------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, escuchando = false, enLlamada = true;
+const btnMic = $('#btnMic');
+
+function escuchar() {
+  if (!SR) { toast('Tu navegador no tiene reconocimiento de voz. Usa Chrome o Edge (o escribe).'); return; }
+  if (escuchando) { rec?.stop(); return; }
+  if (!enLlamada) alternarLlamada();
+  pararHabla();
+  rec = new SR();
+  rec.lang = 'es-CO';
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+  let final = '';
+  rec.onstart = () => { escuchando = true; btnMic.classList.add('escuchando'); window.escena3D?.setEstado('escuchando'); };
+  rec.onresult = e => {
+    let interino = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) final += r[0].transcript; else interino += r[0].transcript;
+    }
+    $('#texto').value = (final + ' ' + interino).trim();
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Permite el micrófono en el navegador para hablar conmigo.');
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Error de micrófono: ' + e.error);
+  };
+  rec.onend = () => {
+    escuchando = false; btnMic.classList.remove('escuchando');
+    const t = final.trim() || $('#texto').value.trim();
+    if (t) enviar(t); else window.escena3D?.setEstado('inactivo');
+  };
+  try { rec.start(); } catch (e) { /* ya iniciado */ }
+}
+btnMic.addEventListener('click', escuchar);
+
+let vozEs = null;
+function elegirVoz() {
+  const voces = speechSynthesis?.getVoices?.() || [];
+  vozEs = voces.find(v => /es[-_]CO/i.test(v.lang)) || voces.find(v => /es[-_](MX|US|419)/i.test(v.lang)) ||
+    voces.find(v => /^es/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
+
+function paraHablar(t) {
+  return t.replace(/\$\s?([\d.]+)/g, '$1 pesos').replace(/(\d),(\d)/g, '$1 coma $2').replace(/%/g, ' por ciento')
+    .replace(/·/g, ',').replace(/\s+/g, ' ').replace(/[^\p{L}\p{N}\s.,;:¿?¡!()'"-]/gu, '');
+}
+let colaHabla = 0;
+function hablar(texto) {
+  const alFinal = () => {
+    window.escena3D?.setEstado('inactivo');
+    if (cfg.conversa && enLlamada && !escuchando) setTimeout(escuchar, 350);
+  };
+  if (!$('#optVoz').checked || !('speechSynthesis' in window)) { alFinal(); return; }
+  speechSynthesis.cancel();
+  const frases = paraHablar(texto).match(/[^.!?]+[.!?]*/g) || [texto];
+  const id = ++colaHabla;
+  let empezo = false;
+  setTimeout(() => { if (!empezo && id === colaHabla) alFinal(); }, 2500); // sin voz disponible
+  frases.forEach((f, i) => {
+    const u = new SpeechSynthesisUtterance(f.trim());
+    u.lang = vozEs?.lang || 'es-CO';
+    if (vozEs) u.voice = vozEs;
+    u.rate = 1.03; u.pitch = 1.05;
+    u.onstart = () => { empezo = true; if (id === colaHabla) window.escena3D?.setEstado('hablando'); };
+    u.onboundary = () => window.escena3D?.setNivel(0.5);
+    u.onend = () => { if (i === frases.length - 1 && id === colaHabla) alFinal(); };
+    u.onerror = () => { if (i === frases.length - 1 && id === colaHabla) alFinal(); };
+    speechSynthesis.speak(u);
+  });
+}
+function pararHabla() { colaHabla++; if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+
+$('#optVoz').checked = cfg.voz;
+$('#optConversa').checked = cfg.conversa;
+$('#optVoz').addEventListener('change', e => { cfg.voz = e.target.checked; guardarCfg(); if (!cfg.voz) pararHabla(); });
+$('#optConversa').addEventListener('change', e => { cfg.conversa = e.target.checked; guardarCfg(); });
+
+/* ---------------- llamada ---------------- */
+let inicioLlamada = Date.now();
+setInterval(() => {
+  if (!enLlamada) return;
+  const s = Math.floor((Date.now() - inicioLlamada) / 1000);
+  $('#cronometro').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}, 1000);
+function alternarLlamada() {
+  enLlamada = !enLlamada;
+  $('#llamada').classList.toggle('colgada', !enLlamada);
+  $('#btnColgar').textContent = enLlamada ? 'Colgar' : 'Llamar';
+  $('#estadoLlamada').textContent = enLlamada ? 'En llamada' : 'Llamada terminada';
+  if (enLlamada) {
+    inicioLlamada = Date.now();
+    window.escena3D?.saludar();
+    const m = '¡Hola de nuevo! ¿En qué te ayudo con las velas?';
+    agregarMensaje(m); hablar(m);
+  } else {
+    pararHabla(); rec?.abort(); window.escena3D?.setEstado('inactivo');
+  }
+}
+$('#btnColgar').addEventListener('click', alternarLlamada);
+window.addEventListener('tocar-personaje', () => { window.escena3D?.saludar(); });
+
+/* ---------------- chips ---------------- */
+function plural(n) { const p = n.split(' '); p[0] = /[aeiou]$/i.test(p[0]) ? p[0] + 's' : p[0] + 'es'; return p.join(' ').toLowerCase(); }
+function actualizarChips() {
+  const p = DATOS?.productos?.[0]?.nombre;
+  const lista = p
+    ? [`¿Qué lleva el ${p.toLowerCase()}?`, `¿Cuánta cera para 50 ${plural(p)}?`, `Costeo del ${p.toLowerCase()}`, 'Pedidos pendientes', '¿Qué productos tengo?', 'Ayuda']
+    : ['Ayuda', 'Agrega el producto perrito', 'El perrito lleva 20 gramos de cera y 1 pabilo'];
+  $('#chips').innerHTML = lista.map(t => `<button type="button" class="chip">${esc(t)}</button>`).join('');
+}
+$('#chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) enviar(b.textContent); });
+
+/* ---------------- toast ---------------- */
+let toastT;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (el.hidden = true), 4200); }
+
+/* =============================================================
+ *  TABLERO
+ * ============================================================= */
+let pestana = 'resumen';
+function abrirTablero(tab) {
+  if (tab) pestana = tab;
+  $('#tablero').hidden = false;
+  document.querySelectorAll('#pestanas button').forEach(b => b.classList.toggle('activa', b.dataset.tab === pestana));
+  pintarTablero();
+  if (!DATOS) cargarDatos();
+}
+function cerrarTablero() { $('#tablero').hidden = true; }
+window.addEventListener('abrir-tablero', () => abrirTablero());
+$('#btnTablero').addEventListener('click', () => abrirTablero());
+$('#cerrarTablero').addEventListener('click', cerrarTablero);
+$('#tablero').addEventListener('click', e => { if (e.target.id === 'tablero') cerrarTablero(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarTablero(); });
+document.querySelectorAll('[data-abrir-ajustes]').forEach(b => b.addEventListener('click', () => abrirTablero('ajustes')));
+$('#pestanas').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  pestana = b.dataset.tab;
+  document.querySelectorAll('#pestanas button').forEach(x => x.classList.toggle('activa', x === b));
+  pintarTablero();
+});
+
+const cuerpo = $('#cuerpoTablero');
+function pintarTablero() {
+  if (pestana === 'ajustes') return pintarAjustes();
+  if (!DATOS) { cuerpo.innerHTML = '<p class="vacio">Cargando datos…</p>'; return; }
+  ({ resumen: pintarResumen, productos: pintarProductos, materias: pintarMaterias, pedidos: pintarPedidos, costeo: pintarCosteo })[pestana]();
+}
+
+async function guardar(body, mensaje) {
+  try {
+    const r = await api(body);
+    if (!r.ok) throw new Error(r.error);
+    if (r.datos) { DATOS = r.datos; actualizarChips(); }
+    toast(mensaje || 'Guardado ✔');
+    pintarTablero();
+    return r;
+  } catch (e) { toast('Error: ' + e.message); return null; }
+}
+
+/* ----- Resumen ----- */
+function pintarResumen() {
+  const r = DATOS.resumen;
+  const prods = DATOS.productos;
+  cuerpo.innerHTML = `
+    <div class="rejilla" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+      <div class="caja"><h4>Pedidos activos</h4><p class="sub">${r.pedidos} pedidos · ${num(r.velas, 0)} velas (sin contar cancelados)</p>${kpis(r)}
+        <h4 style="margin-top:6px">¿A dónde va la plata de los pedidos?</h4>${reparto(r) || '<p class="ayuda-txt">Aún no hay pedidos.</p>'}</div>
+      <div class="caja"><h4>Productos</h4><p class="sub">Costeo por unidad</p>
+        ${prods.length ? `<div class="tabla-scroll"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Ganancia</th><th class="num">Margen</th></tr></thead><tbody>
+        ${prods.map(p => p.costeo ? `<tr><td>${esc(p.nombre)}</td><td class="num">${pesos(p.costeo.costoTotal)}</td><td class="num">${pesos(p.costeo.precio)}${p.costeo.precioEsSugerido ? '*' : ''}</td><td class="num">${pesos(p.costeo.ganancia)}</td><td class="num">${pct(p.costeo.margenUtilidadPct)}</td></tr>` : '').join('')}
+        </tbody></table></div><p class="ayuda-txt">* precio sugerido (el producto no tiene precio).</p>` : '<p class="ayuda-txt">Sin productos todavía.</p>'}
+        <h4 style="margin-top:14px">Bolsillos</h4>
+        <ul class="leyenda">${DATOS.bolsillos.map((b, i) => `<li><i style="background:var(${SERIES[(i + 3) % 8]})"></i><span>${esc(b.nombre)}</span><span class="v">${pct(b.pct)}</span><span class="p"></span></li>`).join('')}</ul>
+      </div>
+    </div>`;
+}
+
+/* ----- Productos ----- */
+let editandoProducto = null;
+function opcionesUnidad(sel) { return Object.keys(UNIDADES).map(u => `<option ${u === sel ? 'selected' : ''}>${u}</option>`).join(''); }
+function filaReceta(it = {}) {
+  return `<div class="tres fila-receta">
+    <label>Materia prima<input list="listaMaterias" name="materia" value="${esc(it.materia || '')}" required></label>
+    <label>Cantidad<input type="number" step="any" min="0" name="cantidad" value="${it.cantidad ?? ''}" required></label>
+    <label>Unidad<select name="unidad">${opcionesUnidad(it.unidad || 'g')}</select></label>
+    <button type="button" class="quitar" aria-label="Quitar">✕</button></div>`;
+}
+function pintarProductos() {
+  const p = editandoProducto;
+  const form = p ? `
+    <div class="caja" style="margin-bottom:16px"><h4>${p.nombre ? 'Editar ' + esc(p.nombre) : 'Nuevo producto'}</h4>
+      <form class="form" id="formProducto">
+        <div class="dos"><label>Nombre<input name="nombre" value="${esc(p.nombre || '')}" ${p.nombre ? 'readonly' : ''} required></label>
+        <label>Precio de venta (opcional)<input type="number" min="0" step="any" name="precio" value="${p.precio || ''}"></label></div>
+        <label>Mano de obra por vela (pesos)<input type="number" min="0" step="any" name="manoObra" value="${p.manoObra || ''}" placeholder="Ej: 2500"></label>
+        <div id="filasReceta">${(p.receta?.length ? p.receta : [{}]).map(filaReceta).join('')}</div>
+        <datalist id="listaMaterias">${DATOS.materias.map(m => `<option value="${esc(m.nombre)}">`).join('')}</datalist>
+        <div class="fila-acciones"><button type="button" class="btn" id="masFila">+ Ingrediente</button>
+        <button class="btn prim">Guardar</button><button type="button" class="btn" id="cancelarProd">Cancelar</button></div>
+      </form></div>` : `<div class="fila-acciones" style="margin:0 0 14px"><button class="btn prim" id="nuevoProd">+ Nuevo producto</button></div>`;
+  cuerpo.innerHTML = form + (DATOS.productos.length ? `<div class="rejilla">${DATOS.productos.map((x, i) => `
+    <div class="caja"><h4>${esc(x.nombre)}</h4>
+      <div class="sub">${x.precio ? 'Precio ' + pesos(x.precio) : 'Sin precio'} · mano de obra ${x.manoObra ? pesos(x.manoObra) : '<span style="color:var(--peligro)">sin definir</span>'}${x.costeo ? ` · costo total ${pesos(x.costeo.costoTotal)} · ganancia ${pesos(x.costeo.ganancia)} (${pct(x.costeo.margenUtilidadPct)})` : ''}</div>
+      ${x.receta.length ? `<ul class="ayuda-txt" style="padding-left:18px;margin:0">${x.receta.map(r => `<li>${num(r.cantidad)} ${esc(r.unidad)} · ${esc(r.materia)}</li>`).join('')}</ul>` : '<p class="ayuda-txt">Sin receta.</p>'}
+      <div class="fila-acciones"><button class="btn" data-editar="${i}">Editar</button><button class="btn" data-costear="${esc(x.nombre)}">Costeo</button><button class="btn peligro" data-borrar="${esc(x.nombre)}">Eliminar</button></div>
+    </div>`).join('')}</div>` : '<p class="vacio">Aún no hay productos. Créalos aquí o dile al asistente: "agrega el producto perrito".</p>');
+
+  $('#nuevoProd')?.addEventListener('click', () => { editandoProducto = { receta: [] }; pintarProductos(); });
+  $('#cancelarProd')?.addEventListener('click', () => { editandoProducto = null; pintarProductos(); });
+  $('#masFila')?.addEventListener('click', () => $('#filasReceta').insertAdjacentHTML('beforeend', filaReceta()));
+  $('#filasReceta')?.addEventListener('click', e => { if (e.target.classList.contains('quitar')) e.target.closest('.fila-receta').remove(); });
+  $('#formProducto')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    const receta = [...f.querySelectorAll('.fila-receta')].map(r => ({
+      materia: r.querySelector('[name=materia]').value.trim(), cantidad: Number(r.querySelector('[name=cantidad]').value), unidad: r.querySelector('[name=unidad]').value
+    })).filter(r => r.materia && r.cantidad > 0);
+    const ok = await guardar({ accion: 'guardarProducto', producto: { Nombre: f.nombre.value, PrecioVenta: f.precio.value, ManoObra: f.manoObra.value, receta } }, 'Producto guardado ✔');
+    if (ok) { editandoProducto = null; pintarProductos(); }
+  });
+  cuerpo.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => {
+    editandoProducto = JSON.parse(JSON.stringify(DATOS.productos[b.dataset.editar])); pintarProductos(); cuerpo.scrollTop = 0;
+  }));
+  cuerpo.querySelectorAll('[data-costear]').forEach(b => b.addEventListener('click', () => { costeoSel = b.dataset.costear; pestana = 'costeo'; abrirTablero('costeo'); }));
+  cuerpo.querySelectorAll('[data-borrar]').forEach(b => b.addEventListener('click', () => {
+    if (confirm(`¿Eliminar el producto ${b.dataset.borrar} y su receta?`)) guardar({ accion: 'eliminar', tipo: 'producto', nombre: b.dataset.borrar }, 'Producto eliminado');
+  }));
+}
+
+/* ----- Materias primas ----- */
+let editandoMateria = null;
+function pintarMaterias() {
+  const m = editandoMateria;
+  const usos = n => DATOS.productos.filter(p => p.receta.some(r => r.materia === n)).length;
+  cuerpo.innerHTML = `
+    <div class="caja" style="margin-bottom:16px"><h4>${m ? 'Editar ' + esc(m.nombre) : 'Agregar materia prima'}</h4>
+      <form class="form" id="formMateria">
+        <div class="dos"><label>Nombre<input name="nombre" value="${esc(m?.nombre || '')}" ${m ? 'readonly' : ''} required placeholder="Cera de soya"></label>
+        <label>Unidad de medida<select name="unidad">${opcionesUnidad(m?.unidad || 'g')}</select></label></div>
+        <div class="dos"><label>Costo por unidad (pesos)<input type="number" min="0" step="any" name="costo" value="${m?.costo ?? ''}" placeholder="30"></label>
+        <label>Stock / inventario (opcional)<input type="number" min="0" step="any" name="stock" value="${m?.stock ?? ''}"></label></div>
+        <p class="ayuda-txt" style="margin:0">Tip: si compras la cera a $28.000 el kilo y la mides en gramos, el costo es 28 por gramo.</p>
+        <div class="fila-acciones"><button class="btn prim">Guardar</button>${m ? '<button type="button" class="btn" id="cancelarMat">Cancelar</button>' : ''}</div>
+      </form></div>
+    ${DATOS.materias.length ? `<div class="tabla-scroll"><table class="tabla"><thead><tr><th>Materia prima</th><th>Unidad</th><th class="num">Costo / unidad</th><th class="num">Stock</th><th class="num">Productos</th><th></th></tr></thead><tbody>
+    ${DATOS.materias.map((x, i) => `<tr><td><b>${esc(x.nombre)}</b></td><td>${esc(x.unidad)}</td><td class="num">${x.costo ? pesos(x.costo) : '<span style="color:var(--peligro)">sin costo</span>'}</td><td class="num">${x.stock === null ? '—' : num(x.stock) + ' ' + esc(x.unidad)}</td><td class="num">${usos(x.nombre)}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn" data-editar="${i}">Editar</button> <button class="btn peligro" data-borrar="${esc(x.nombre)}">✕</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="vacio">Sin materias primas todavía.</p>'}`;
+  $('#cancelarMat')?.addEventListener('click', () => { editandoMateria = null; pintarMaterias(); });
+  $('#formMateria').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    const ok = await guardar({ accion: 'guardarMateria', materia: { Nombre: f.nombre.value, Unidad: f.unidad.value, CostoUnitario: f.costo.value, Stock: f.stock.value } }, 'Materia prima guardada ✔');
+    if (ok) { editandoMateria = null; pintarMaterias(); }
+  });
+  cuerpo.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => { editandoMateria = DATOS.materias[b.dataset.editar]; pintarMaterias(); cuerpo.scrollTop = 0; }));
+  cuerpo.querySelectorAll('[data-borrar]').forEach(b => b.addEventListener('click', () => {
+    if (confirm(`¿Eliminar ${b.dataset.borrar}? También se quita de las recetas.`)) guardar({ accion: 'eliminar', tipo: 'materia', nombre: b.dataset.borrar }, 'Materia prima eliminada');
+  }));
+}
+
+/* ----- Pedidos ----- */
+let ultimoPedido = null;
+function filaItem() {
+  return `<div class="tres fila-item" style="grid-template-columns:2fr 1fr auto">
+    <label>Producto<select name="producto">${DATOS.productos.map(p => `<option>${esc(p.nombre)}</option>`).join('')}</select></label>
+    <label>Cantidad<input type="number" min="1" step="1" name="cantidad" required></label>
+    <button type="button" class="quitar" aria-label="Quitar">✕</button></div>`;
+}
+function costeoDePedido(p) {
+  const bols = DATOS.bolsillos.map(b => ({ nombre: b.nombre, pct: b.pct, valor: p.ganancia > 0 ? p.ganancia * b.pct : 0, tipo: 'bolsillo' }));
+  return {
+    ...p, margenBrutoPct: p.ventas ? p.margenBruto / p.ventas : 0, margenUtilidadPct: p.ventas ? p.ganancia / p.ventas : 0,
+    distribucion: [{ nombre: 'Reposición de materia prima', valor: p.costoMP }, { nombre: 'Mano de obra', valor: p.manoObra || 0 }, { nombre: 'Gastos fijos', valor: p.gastoFijo }, ...bols]
+  };
+}
+function pintarPedidos() {
+  const sinProd = !DATOS.productos.length;
+  cuerpo.innerHTML = `
+    <div class="caja" style="margin-bottom:16px"><h4>Nuevo pedido</h4>
+      ${sinProd ? '<p class="ayuda-txt">Primero crea al menos un producto.</p>' : `
+      <form class="form" id="formPedido">
+        <label>Cliente (opcional)<input name="cliente" placeholder="Nombre del cliente"></label>
+        <div id="filasItems">${filaItem()}</div>
+        <div class="fila-acciones"><button type="button" class="btn" id="masItem">+ Producto</button><button class="btn prim">Registrar pedido</button></div>
+      </form>`}
+      <div id="resultadoPedido">${ultimoPedido ? renderTarjeta(ultimoPedido) : ''}</div>
+    </div>
+    ${DATOS.pedidos.length ? `<div class="tabla-scroll"><table class="tabla"><thead><tr><th>#</th><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="num">Venta</th><th class="num">Ganancia</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${DATOS.pedidos.map(p => `<tr><td><b>${p.id}</b></td><td>${p.fecha ? new Date(p.fecha).toLocaleDateString('es-CO') : ''}</td><td>${esc(p.cliente || '—')}</td>
+        <td>${p.items.map(i => `${num(i.cantidad, 0)} ${esc(i.producto)}`).join(', ')}</td><td class="num">${pesos(p.ventas)}</td><td class="num">${pesos(p.ganancia)}</td>
+        <td><select data-estado="${p.id}" class="estado ${esc(p.estado.replace(' ', '-'))}" style="border:0">${ESTADOS.map(e => `<option ${e === p.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></td>
+        <td style="white-space:nowrap;text-align:right"><button class="btn" data-ver="${p.id}">Costeo</button> <button class="btn peligro" data-borrar="${p.id}">✕</button></td></tr>
+        <tr hidden id="det-${p.id}"><td colspan="8">${renderCosteo(costeoDePedido(p), 'Pedido #' + p.id)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="vacio">No hay pedidos registrados.</p>'}`;
+  $('#masItem')?.addEventListener('click', () => $('#filasItems').insertAdjacentHTML('beforeend', filaItem()));
+  $('#filasItems')?.addEventListener('click', e => { if (e.target.classList.contains('quitar') && $('#filasItems').children.length > 1) e.target.closest('.fila-item').remove(); });
+  $('#formPedido')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const items = [...e.target.querySelectorAll('.fila-item')].map(r => ({ producto: r.querySelector('select').value, cantidad: Number(r.querySelector('input').value) })).filter(i => i.cantidad > 0);
+    const r = await guardar({ accion: 'guardarPedido', cliente: e.target.cliente.value, items }, 'Pedido registrado ✔');
+    if (r) { ultimoPedido = { ...r.pedido, tipo: 'pedido', titulo: 'Pedido #' + r.pedido.id }; pintarPedidos(); cargarDatos(); }
+  });
+  cuerpo.querySelectorAll('[data-estado]').forEach(s => s.addEventListener('change', () => guardar({ accion: 'estadoPedido', id: s.dataset.estado, estado: s.value }, 'Estado actualizado')));
+  cuerpo.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => { const d = $('#det-' + b.dataset.ver); d.hidden = !d.hidden; }));
+  cuerpo.querySelectorAll('[data-borrar]').forEach(b => b.addEventListener('click', () => {
+    if (confirm(`¿Eliminar el pedido ${b.dataset.borrar}?`)) guardar({ accion: 'eliminar', tipo: 'pedido', nombre: b.dataset.borrar }, 'Pedido eliminado');
+  }));
+}
+
+/* ----- Costeo ----- */
+let costeoSel = null, costeoRes = null;
+function pintarCosteo() {
+  if (!DATOS.productos.length) { cuerpo.innerHTML = '<p class="vacio">Crea un producto para poder costearlo.</p>'; return; }
+  const sel = costeoSel || DATOS.productos[0].nombre;
+  cuerpo.innerHTML = `
+    <div class="caja" style="margin-bottom:16px"><h4>Calculadora de costeo</h4>
+      <p class="sub">Elige un producto y cuántas unidades. Si dejas el precio vacío se usa el precio del producto (o el sugerido).</p>
+      <form class="form" id="formCosteo"><div class="tres" style="grid-template-columns:2fr 1fr 1fr auto">
+        <label>Producto<select name="producto">${DATOS.productos.map(p => `<option ${p.nombre === sel ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label>
+        <label>Unidades<input type="number" min="1" step="1" name="cantidad" value="${costeoRes?.cantidad || 1}"></label>
+        <label>Precio unitario<input type="number" min="0" step="any" name="precio" placeholder="auto"></label>
+        <button class="btn prim" style="height:40px">Calcular</button></div></form>
+    </div>
+    <div id="resCosteo">${costeoRes ? renderCosteo(costeoRes, `Costeo · ${num(costeoRes.cantidad, 0)} × ${costeoRes.producto}`) : ''}</div>
+    <div class="caja" style="margin-top:16px"><h4>Cómo se calcula</h4>
+      <p class="ayuda-txt">
+        <b>Costo de materia prima</b> = suma de (cantidad de la receta × costo de cada materia prima).<br>
+        <b>Mano de obra</b> = valor por vela que defines en cada producto.<br>
+        <b>Costo de producción</b> = materia prima + mano de obra.<br>
+        <b>Gasto fijo</b> = ${pct(DATOS.config.GASTO_FIJO_PCT)} del costo de producción (lo cambias en Ajustes).<br>
+        <b>Margen bruto</b> = venta − costo de producción. <b>Ganancia</b> = margen bruto − gasto fijo. <b>Margen de utilidad</b> = ganancia ÷ venta.<br>
+        <b>Precio sugerido</b> = costo total ÷ (1 − margen objetivo de ${pct(DATOS.config.MARGEN_OBJETIVO)}).<br>
+        La <b>ganancia</b> se reparte en los bolsillos según sus porcentajes (Ajustes).</p></div>`;
+  $('#formCosteo').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target; costeoSel = f.producto.value;
+    try {
+      const r = await api({ accion: 'costeo', producto: f.producto.value, cantidad: Number(f.cantidad.value) || 1, precio: f.precio.value ? Number(f.precio.value) : undefined });
+      if (!r.ok) throw new Error(r.error);
+      costeoRes = r.costeo;
+      $('#resCosteo').innerHTML = renderCosteo(costeoRes, `Costeo · ${num(costeoRes.cantidad, 0)} × ${costeoRes.producto}`);
+    } catch (err) { toast('Error: ' + err.message); }
+  });
+  if (!costeoRes || costeoRes.producto !== sel) $('#formCosteo').requestSubmit();
+}
+
+/* ----- Ajustes ----- */
+function pintarAjustes() {
+  const c = DATOS?.config || { GASTO_FIJO_PCT: 0.3, MARGEN_OBJETIVO: 0.4, NOMBRE_ASISTENTE: 'Luz' };
+  const bols = DATOS?.bolsillos || [];
+  cuerpo.innerHTML = `
+    <div class="rejilla" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+      <div class="caja"><h4>Conexión con Google Sheets</h4>
+        <p class="sub">${modoDemo() ? '🟠 Modo demo (datos sólo en este navegador)' : '🟢 Conectado a Apps Script'}</p>
+        <form class="form" id="formConexion">
+          <label>URL de la aplicación web de Apps Script<input name="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+          <label>Clave (sólo si la pusiste en la hoja Config)<input name="clave" type="password" value="${esc(cfg.clave)}"></label>
+          <div class="fila-acciones"><button class="btn prim">Guardar y probar</button>
+          ${!modoDemo() ? '<button type="button" class="btn" id="usarDemo">Volver al modo demo</button>' : '<button type="button" class="btn peligro" id="reiniciarDemo">Reiniciar datos demo</button>'}</div>
+        </form>
+        <p class="ayuda-txt">Pasos: en tu Google Sheet ve a <b>Extensiones › Apps Script</b>, pega <code>Code.gs</code>, ejecuta <code>configurarHojas</code>, luego <b>Implementar › Nueva implementación › Aplicación web</b> (acceso: <i>Cualquier usuario</i>) y pega aquí la URL <code>/exec</code>.</p>
+      </div>
+      <div class="caja"><h4>Costeo</h4>
+        <form class="form" id="formCfg">
+          <label>Gasto fijo (% sobre el costo de producción: materia prima + mano de obra)<input type="number" min="0" max="100" step="any" name="gf" value="${Math.round(c.GASTO_FIJO_PCT * 10000) / 100}"></label>
+          <label>Margen de utilidad objetivo (%)<input type="number" min="0" max="95" step="any" name="mo" value="${Math.round(c.MARGEN_OBJETIVO * 10000) / 100}"></label>
+          <label>Nombre del asistente<input name="nombre" value="${esc(c.NOMBRE_ASISTENTE)}"></label>
+          <h4 style="margin:8px 0 0">Bolsillos de la ganancia</h4>
+          <div id="filasBolsillos">${bols.map(filaBolsillo).join('')}</div>
+          <p id="sumaBols" class="ayuda-txt"></p>
+          <div class="fila-acciones"><button type="button" class="btn" id="masBolsillo">+ Bolsillo</button><button class="btn prim">Guardar</button></div>
+        </form>
+      </div>
+    </div>`;
+  const sumar = () => {
+    const s = [...cuerpo.querySelectorAll('.fila-bolsillo [name=pct]')].reduce((a, i) => a + (Number(i.value) || 0), 0);
+    $('#sumaBols').innerHTML = `Suman <span class="${Math.abs(s - 100) < 0.01 ? 'suma-ok' : 'suma-mal'}">${num(s)}%</span> ${Math.abs(s - 100) < 0.01 ? '✓' : '(deberían sumar 100%)'}`;
+  };
+  sumar();
+  $('#filasBolsillos').addEventListener('input', sumar);
+  $('#filasBolsillos').addEventListener('click', e => { if (e.target.classList.contains('quitar')) { e.target.closest('.fila-bolsillo').remove(); sumar(); } });
+  $('#masBolsillo').addEventListener('click', () => { $('#filasBolsillos').insertAdjacentHTML('beforeend', filaBolsillo({ nombre: '', pct: 0 })); sumar(); });
+  $('#formCfg').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    const bolsillos = [...cuerpo.querySelectorAll('.fila-bolsillo')].map(r => ({ nombre: r.querySelector('[name=bn]').value.trim(), porcentaje: Number(r.querySelector('[name=pct]').value) || 0, descripcion: r.dataset.desc || '' })).filter(b => b.nombre);
+    guardar({ accion: 'guardarConfig', config: { GASTO_FIJO_PCT: Number(f.gf.value) || 0, MARGEN_OBJETIVO: Number(f.mo.value) || 0, NOMBRE_ASISTENTE: f.nombre.value || 'Luz' }, bolsillos }, 'Ajustes guardados ✔')
+      .then(() => { if (DATOS) $('#nombreAsistente').textContent = DATOS.config.NOMBRE_ASISTENTE; });
+  });
+  $('#formConexion').addEventListener('submit', async e => {
+    e.preventDefault();
+    const anterior = { ...cfg };
+    cfg.url = e.target.url.value.trim(); cfg.clave = e.target.clave.value; usarJsonp = false;
+    if (cfg.url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url)) { toast('La URL debe ser de script.google.com y terminar en /exec'); cfg = anterior; return; }
+    try {
+      const r = await api({ accion: 'ping' });
+      if (!r.ok) throw new Error(r.error);
+      if (cfg.url && r.app !== 'asistente-velas') throw new Error('esa URL responde, pero no es el código del asistente de velas. Usa un proyecto de Apps Script que tenga SOLO el archivo Code.gs y crea una implementación nueva.');
+      guardarCfg(); actualizarAvisoDemo(); toast(cfg.url ? 'Conectado a Google Sheets ✔' : 'Modo demo activado');
+      DATOS = null; await cargarDatos(); pintarAjustes();
+    } catch (err) { cfg = anterior; toast('No pude conectar: ' + err.message); }
+  });
+  $('#usarDemo')?.addEventListener('click', async () => { cfg.url = ''; guardarCfg(); actualizarAvisoDemo(); DATOS = null; await cargarDatos(); pintarAjustes(); });
+  $('#reiniciarDemo')?.addEventListener('click', async () => {
+    if (!confirm('¿Borrar los datos de demostración y volver al ejemplo inicial?')) return;
+    window.demoVelas.reiniciar(); iniciarDemo(); DATOS = null; await cargarDatos(); toast('Demo reiniciada');
+  });
+}
+function filaBolsillo(b) {
+  return `<div class="tres fila-bolsillo" style="grid-template-columns:2fr 1fr auto" data-desc="${esc(b.descripcion || '')}">
+    <label>Bolsillo<input name="bn" value="${esc(b.nombre)}"></label>
+    <label>%<input type="number" min="0" max="100" step="any" name="pct" value="${Math.round((b.pct || 0) * 10000) / 100}"></label>
+    <button type="button" class="quitar" aria-label="Quitar">✕</button></div>`;
+}
+
+/* ---------------- arranque ---------------- */
+function iniciarDemo() {
+  if (window.demoVelas?.vacia()) { window.configurarHojas(); window.cargarEjemplo(); }
+}
+function actualizarAvisoDemo() { $('#modoDemo').hidden = !modoDemo(); }
+
+(async function arrancar() {
+  setTimeout(() => $('#cargando')?.classList.add('oculto'), 6000); // por si la escena 3D no carga
+  actualizarAvisoDemo();
+  if (modoDemo()) iniciarDemo();
+  actualizarChips();
+  agregarMensaje('¡Hola! Soy tu asistente del taller de velas 🕯️. Dime qué lleva cada producto, pregúntame cuánto necesitas para un pedido o pídeme el costeo. Toca el micrófono para hablar.');
+  await cargarDatos();
+  if (!SR) $('#texto').placeholder = 'Escribe aquí (tu navegador no tiene dictado por voz)';
+})();
+
+</script>
+</body>
+</html>
